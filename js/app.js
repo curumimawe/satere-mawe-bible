@@ -909,13 +909,21 @@
     var podeIOS = ehIOS();
     var mostrarBanner = !ehStandalone() && (instalarEvento || podeIOS);
     if (!mostrarBanner) { b.hidden = true; document.body.classList.remove('com-banner'); return; }
-    b.replaceChildren.apply(b, [
-      el('img', { src: 'icons/logo-96.png', alt: '', width: 32, height: 32 }),
-      podeIOS
-        ? el('p', { html: 'Instale para ler sem internet: toque em <b>Compartilhar</b> ' + svg('<path d="M12 3v12M8 7l4-4 4 4M5 12v8h14v-8"/>') + ' e depois em <b>Adicionar à Tela de Início</b>.' })
-        : el('p', null, ['Instale o aplicativo para ler sem internet.']),
-      podeIOS ? null : el('button', { class: 'btn', type: 'button', onclick: pedirInstalacao }, ['Instalar'])
-    ].filter(Boolean));
+    var passos = el('p', { class: 'instalar-passos', hidden: true, html:
+      'Toque em <b>Compartilhar</b> ' + svg('<path d="M12 3v12M8 7l4-4 4 4M5 12v8h14v-8"/>') + ' e depois em <b>Adicionar à Tela de Início</b>.' });
+    b.replaceChildren(
+      el('div', { class: 'instalar-linha' }, [
+        el('img', { src: 'icons/logo-96.png', alt: '', width: 20, height: 20 }),
+        el('span', null, ['Use sem internet: instale o app']),
+        podeIOS
+          ? el('button', { class: 'instalar-btn', type: 'button', 'aria-expanded': 'false', onclick: function () {
+              passos.hidden = !passos.hidden; this.setAttribute('aria-expanded', String(!passos.hidden));
+              this.textContent = passos.hidden ? 'Como?' : 'Ok';
+            } }, ['Como?'])
+          : el('button', { class: 'instalar-btn', type: 'button', onclick: pedirInstalacao }, ['Instalar'])
+      ]),
+      passos
+    );
     b.hidden = false;
     document.body.classList.add('com-banner');
   }
