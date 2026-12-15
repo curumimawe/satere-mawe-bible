@@ -521,7 +521,7 @@
       card.classList.remove('piscar'); void card.offsetWidth; card.classList.add('piscar');
       var tit = card.querySelector('.nota-campo-titulo');
       if (tit && notaEditando && notaEditando.selecionarTitulo) { tit.focus(); tit.select(); notaEditando.selecionarTitulo = false; }
-      else { var ta = card.querySelector('textarea'); if (ta) ta.focus(); }
+      else { var ed = card.querySelector('.nota-editor'); if (ed) ed.focus(); }
     }
   }
 
@@ -578,28 +578,118 @@
       campoTitulo.value = titulo;
       campoTitulo.rows = Math.max(2, Math.min(6, Math.ceil(titulo.length / 38)));
       card.appendChild(campoTitulo);
-      var ta = el('textarea', { class: 'nota-campo', rows: 4, placeholder: 'Descrição…', 'aria-label': 'Descrição da nota' });
-      ta.value = n.texto || '';
-      card.appendChild(ta);
+      var editor = el('div', { class: 'nota-editor', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true',
+        'aria-label': 'Descrição da nota', 'data-placeholder': 'Descrição…' });
+      editor.innerHTML = htmlDaNota(n);
+      card.appendChild(barraFormatacao(editor));
+      card.appendChild(editor);
       card.appendChild(el('div', { class: 'nota-acoes' }, [
         el('button', { type: 'button', class: 'btn sec', onclick: function () { notaEditando = null; desenharNotas(); } }, ['Cancelar']),
         el('button', { type: 'button', class: 'btn', onclick: function () {
-          var t = ta.value.trim(), tt = campoTitulo.value.trim();
+          var html = limparHtml(editor.innerHTML), tt = campoTitulo.value.trim();
+          var plano = textoPlano(html);
           notaEditando = null;
-          marcas.notas[k] = { vs: n.vs, titulo: tt || info.texto, texto: t, ts: Date.now() };
+          marcas.notas[k] = { vs: n.vs, titulo: tt || info.texto, texto: plano, html: plano ? html : '', ts: Date.now() };
           gravarMarcas();
           avisar('Nota salva');
         } }, ['Salvar'])
       ]));
     } else {
       card.appendChild(el('p', { class: 'nota-titulo' }, [titulo]));
-      if (n.texto) card.appendChild(el('p', { class: 'nota-texto' }, [n.texto]));
+      if (n.texto) card.appendChild(el('div', { class: 'nota-texto', html: htmlDaNota(n) }));
     }
     return card;
   }
   function focar(k) {
-    var ta = $notas.querySelector('[data-k="' + k + '"] textarea');
-    if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    var ed = $notas.querySelector('[data-k="' + k + '"] .nota-editor');
+    if (!ed) return;
+    ed.focus();
+    var r = document.createRange(); r.selectNodeContents(ed); r.collapse(false);
+    var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  }
+
+  // ---- formatação da descrição (salva como HTML limpo) ----
+  var FORMATOS = [
+    { cmd: 'bold', rot: 'Negrito', html: '<b>N</b>' },
+    { cmd: 'italic', rot: 'Itálico', html: '<i>I</i>' },
+    { cmd: 'underline', rot: 'Sublinhado', html: '<u>S</u>' },
+    { cmd: 'strikeThrough', rot: 'Riscado', html: '<s>R</s>' },
+    { cmd: 'destaque', rot: 'Destacar', html: svg('<path d="M4 20h7M14 4l6 6-8 8H6v-6z"/>') },
+    { cmd: 'tamanho', valor: 2, rot: 'Texto pequeno', html: '<span style="font-size:11px">A</span>' },
+    { cmd: 'tamanho', valor: 3, rot: 'Texto normal', html: '<span style="font-size:14px">A</span>' },
+    { cmd: 'tamanho', valor: 5, rot: 'Texto grande', html: '<span style="font-size:18px">A</span>' },
+    { cmd: 'insertUnorderedList', rot: 'Lista', html: svg('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>') },
+    { cmd: 'removeFormat', rot: 'Limpar formatação', html: svg('<path d="M6 4h12M12 4l-3 16M4 20l16-16"/>') }
+  ];
+  function barraFormatacao(editor) {
+    var barra = el('div', { class: 'nota-barra', role: 'toolbar', 'aria-label': 'Formatação' });
+    FORMATOS.forEach(function (f) {
+      barra.appendChild(el('button', {
+        type: 'button', class: 'fmt', title: f.rot, 'aria-label': f.rot, html: f.html,
+        // mousedown evita que o editor perca a seleção
+        onmousedown: function (e) { e.preventDefault(); },
+        onclick: function (e) {
+          e.preventDefault();
+          editor.focus();
+          if (f.cmd === 'destaque') {
+            var dentro = document.queryCommandValue('backColor');
+            var ligado = dentro && !/^(transparent|rgba\(0, 0, 0, 0\)|rgb\(255, 255, 255\))$/.test(dentro);
+            document.execCommand('styleWithCSS', false, true);
+            document.execCommand('backColor', false, ligado && /253, 230, 138|fde68a/i.test(dentro) ? 'transparent' : '#fde68a');
+            document.execCommand('styleWithCSS', false, false);
+          } else if (f.cmd === 'tamanho') {
+            document.execCommand('styleWithCSS', false, false);
+            document.execCommand('fontSize', false, String(f.valor));
+          } else {
+            document.execCommand(f.cmd, false, null);
+          }
+        }
+      }));
+    });
+    return barra;
+  }
+  // texto antigo (sem formatação) vira HTML seguro
+  function htmlDaNota(n) {
+    if (n.html) return limparHtml(n.html);
+    var d = document.createElement('div'); d.textContent = n.texto || '';
+    return d.innerHTML.replace(/\n/g, '<br>');
+  }
+  function textoPlano(html) {
+    var d = document.createElement('div'); d.innerHTML = html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li)>/gi, '\n');
+    return d.textContent.replace(/\n{3,}/g, '\n\n').trim();
+  }
+  // só deixa passar a formatação conhecida; tira scripts, links, estilos estranhos etc.
+  var TAGS_OK = { B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', S: 's', STRIKE: 's', DEL: 's', MARK: 'mark',
+    BR: 'br', P: 'p', DIV: 'div', UL: 'ul', OL: 'ol', LI: 'li' };
+  function limparHtml(html) {
+    // documento inerte: nada do HTML salvo é carregado ou executado ao ler
+    var origem = new DOMParser().parseFromString('<body>' + (html || '') + '</body>', 'text/html').body;
+    var destino = document.createElement('div');
+    function copiar(de, para) {
+      Array.prototype.forEach.call(de.childNodes, function (no) {
+        if (no.nodeType === 3) { para.appendChild(document.createTextNode(no.nodeValue)); return; }
+        if (no.nodeType !== 1) return;
+        var tag = no.tagName, alvo = para;
+        if (/^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|TEMPLATE)$/.test(tag)) return;
+        var nome = TAGS_OK[tag];
+        if (tag === 'FONT' && /^[1-7]$/.test(no.getAttribute('size') || '')) {
+          alvo = para.appendChild(document.createElement('font'));
+          alvo.setAttribute('size', no.getAttribute('size'));
+        } else if (nome) {
+          alvo = para.appendChild(document.createElement(nome));
+        }
+        // estilos vindos do editor: negrito, itálico, riscado, destaque e tamanho
+        var st = no.style || {};
+        if (st.backgroundColor && !/transparent|rgba\(0, 0, 0, 0\)/.test(st.backgroundColor)) alvo = alvo.appendChild(document.createElement('mark'));
+        if (st.fontWeight === 'bold' || +st.fontWeight >= 600) alvo = alvo.appendChild(document.createElement('b'));
+        if (st.fontStyle === 'italic') alvo = alvo.appendChild(document.createElement('i'));
+        if (/line-through/.test(st.textDecoration || st.textDecorationLine || '')) alvo = alvo.appendChild(document.createElement('s'));
+        if (/underline/.test(st.textDecoration || st.textDecorationLine || '')) alvo = alvo.appendChild(document.createElement('u'));
+        if (!nome || nome !== 'br') copiar(no, alvo);
+      });
+    }
+    copiar(origem, destino);
+    return destino.innerHTML;
   }
   function confirmarExclusao(card, k) {
     if (card.querySelector('.nota-confirma')) return;
@@ -633,10 +723,10 @@
       s.classList.toggle('fav', !!marcas.favs[k]);
       var ico = s.querySelector('.nota-ico');
       if (marcas.notas[k] && !ico) {
-        s.appendChild(el('button', {
+        s.insertBefore(el('button', {
           type: 'button', class: 'nota-ico', 'aria-label': 'Ver nota', html: svg('<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 12h8M8 16h5"/>'),
           onclick: function (e) { e.stopPropagation(); abrirNotas(k); }
-        }));
+        }), s.firstChild); // no começo do versículo, antes do número
       } else if (!marcas.notas[k] && ico) ico.remove();
     });
     if (capAtual) desenharNotas();

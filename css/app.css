@@ -219,10 +219,10 @@ body.com-banner { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
 /* ---------- notas ---------- */
 .notas { display: none; text-align: left; }
 .nota-ico {
-  border: 0; background: none; padding: 0 .1em; margin-left: .15em; color: var(--pri); cursor: pointer;
-  vertical-align: .1em; line-height: 0;
+  border: 0; background: none; padding: 0 .12em 0 0; color: var(--pri); cursor: pointer;
+  vertical-align: -.15em; line-height: 0;
 }
-.nota-ico svg { width: 1.05em; height: 1.05em; }
+.nota-ico svg { width: 1.3em; height: 1.3em; }
 .notas-titulo { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); margin: 0 0 12px; }
 .notas-vazio { color: var(--suave); font-size: 14px; }
 .notas-lista { display: grid; gap: 12px; }
@@ -243,7 +243,28 @@ body.com-banner { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
   background: var(--bg); color: var(--texto); font: inherit; font-weight: 700; font-size: 15px; line-height: 1.4;
 }
 .nota-campo-titulo:focus { outline: 2px solid var(--pri); outline-offset: 0; }
-.nota-texto { margin: 0; white-space: pre-wrap; font-size: 15px; line-height: 1.5; }
+.nota-texto, .nota-editor { margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.nota-texto p, .nota-texto div, .nota-editor p { margin: 0; }
+.nota-texto ul, .nota-texto ol, .nota-editor ul, .nota-editor ol { margin: .3em 0; padding-left: 1.3em; }
+.nota-texto mark, .nota-editor mark { background: #fde68a; color: #221c18; border-radius: 2px; }
+.nota-texto font[size="1"], .nota-editor font[size="1"], .nota-texto font[size="2"], .nota-editor font[size="2"] { font-size: .82em; }
+.nota-texto font[size="4"], .nota-editor font[size="4"], .nota-texto font[size="5"], .nota-editor font[size="5"] { font-size: 1.3em; }
+.nota-texto font[size="6"], .nota-editor font[size="6"], .nota-texto font[size="7"], .nota-editor font[size="7"] { font-size: 1.6em; }
+.nota-editor {
+  min-height: 110px; border: 1px solid var(--linha); border-radius: 0 0 8px 8px; padding: 10px; background: var(--bg); color: var(--texto);
+}
+.nota-editor:focus { outline: 2px solid var(--pri); outline-offset: 0; }
+.nota-editor:empty::before { content: attr(data-placeholder); color: var(--suave); }
+.nota-barra {
+  display: flex; flex-wrap: wrap; gap: 0; padding: 3px; border: 1px solid var(--linha); border-bottom: 0;
+  border-radius: 8px 8px 0 0; background: var(--sup-2);
+}
+.fmt {
+  flex: 1 0 30px; min-width: 30px; max-width: 42px; height: 34px; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer;
+  display: grid; place-items: center; font-size: 15px; color: var(--texto);
+}
+.fmt:hover, .fmt:active { background: var(--sup); }
+.fmt svg { width: 18px; height: 18px; }
 .nota-campo {
   width: 100%; min-height: 110px; resize: vertical; border: 1px solid var(--linha); border-radius: 8px; padding: 10px;
   background: var(--bg); color: var(--texto); font: inherit; font-size: 15px; line-height: 1.5;
