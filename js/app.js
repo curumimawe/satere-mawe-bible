@@ -243,6 +243,7 @@
   });
 
   $voltar.addEventListener('click', voltar);
+  document.getElementById('logo').addEventListener('click', function (e) { e.preventDefault(); irInicio(); });
   $inicio.addEventListener('click', irInicio);
   $config.addEventListener('click', function () { ir('#/config'); });
   var $busca = document.getElementById('btn-busca');

@@ -79,6 +79,8 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
   display: grid; place-items: center; cursor: pointer; color: var(--texto);
 }
 .topo-btn:active, .topo-btn:hover { background: var(--sup-2); }
+.logo { flex: none; display: grid; place-items: center; width: 40px; height: 44px; margin-left: 2px; }
+.logo img { width: 34px; height: 34px; border-radius: 50%; display: block; }
 .topo-titulo {
   flex: 1; min-width: 0; border: 0; background: none; padding: 0 6px; text-align: left;
   font-weight: 650; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
