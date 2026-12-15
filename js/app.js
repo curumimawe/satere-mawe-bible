@@ -1,0 +1,618 @@
+/* Bíblia Sateré-Mawé — aplicativo (sem dependências, sem build) */
+(function () {
+  'use strict';
+
+  // Rótulos das seções da tela inicial (provisórios: a definir).
+  var ROTULO_TESTAMENTO = { AT: 'Antigo Testamento', NT: 'Novo Testamento' };
+
+  // ---------------------------------------------------------------
+  // Ações do popup do versículo. Para criar uma ação nova (marcar,
+  // compartilhar, anotar…), basta acrescentar um objeto nesta lista:
+  //   { id, rotulo, icone (SVG interno), mostrar?(sel), executar(sel) }
+  // "sel" traz: livro, capitulo, versiculos [{v, t}], referencia, texto
+  // ---------------------------------------------------------------
+  var ACOES_VERSICULO = [
+    {
+      id: 'copiar',
+      rotulo: 'Copiar',
+      icone: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
+      executar: function (sel) {
+        return copiarTexto(textoParaCopiar(sel)).then(function () {
+          avisar('Copiado: ' + sel.referencia);
+          fecharPainel();
+        }, function () { avisar('Não foi possível copiar'); });
+      }
+    }
+  ];
+
+  var PADRAO = {
+    nomes: 'sat',          // nomes dos livros na tela inicial: 'sat' ou 'pt'
+    tema: 'auto',          // auto | claro | sepia | escuro
+    fonte: 19,             // tamanho do texto de leitura (px)
+    fonteTipo: 'serifa',   // serifa | sem-serifa
+    numeros: true,         // mostrar números dos versículos
+    subtitulos: true,      // mostrar subtítulos
+    copiarRef: true,       // incluir a referência ao copiar
+    telaLigada: false      // manter a tela ligada durante a leitura
+  };
+
+  var $app = document.getElementById('app');
+  var $titulo = document.getElementById('topo-titulo');
+  var $voltar = document.getElementById('btn-voltar');
+  var $inicio = document.getElementById('btn-inicio');
+  var $config = document.getElementById('btn-config');
+
+  var config = carregarConfig();
+  var livros = null;          // conteúdo de data/livros.json
+  var cacheLivros = {};       // id -> Promise do JSON do livro
+  var pilha = lerPilha();     // histórico interno, para "voltar" e "início"
+  var rotaAtual = null;
+  var selecao = null;         // versículos selecionados na leitura
+  var instalarEvento = null;  // beforeinstallprompt (Android/Chrome)
+  var wakeLock = null;
+
+  // ================= utilidades =================
+  function el(tag, attrs, filhos) {
+    var e = document.createElement(tag);
+    if (attrs) for (var k in attrs) {
+      if (attrs[k] == null || attrs[k] === false) continue;
+      if (k === 'class') e.className = attrs[k];
+      else if (k === 'html') e.innerHTML = attrs[k];
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]);
+      else e.setAttribute(k, attrs[k] === true ? '' : attrs[k]);
+    }
+    (filhos || []).forEach(function (f) {
+      if (f == null) return;
+      e.appendChild(typeof f === 'string' || typeof f === 'number' ? document.createTextNode(String(f)) : f);
+    });
+    return e;
+  }
+  function svg(d) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>'; }
+  var SETA_E = '<path d="M15 5l-7 7 7 7"/>', SETA_D = '<path d="M9 5l7 7-7 7"/>';
+
+  function carregarConfig() {
+    try { return Object.assign({}, PADRAO, JSON.parse(localStorage.getItem('smb-config') || '{}')); }
+    catch (e) { return Object.assign({}, PADRAO); }
+  }
+  function salvarConfig() {
+    try { localStorage.setItem('smb-config', JSON.stringify(config)); } catch (e) {}
+    aplicarConfig();
+  }
+  function aplicarConfig() {
+    var r = document.documentElement;
+    if (config.tema === 'auto') delete r.dataset.tema; else r.dataset.tema = config.tema;
+    r.dataset.fonteTipo = config.fonteTipo;
+    r.style.setProperty('--fs-leitura', config.fonte + 'px');
+    document.body.classList.toggle('sem-numeros', !config.numeros);
+    document.body.classList.toggle('sem-subtitulos', !config.subtitulos);
+    var cor = getComputedStyle(r).getPropertyValue('--bg').trim();
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && cor) meta.setAttribute('content', cor);
+  }
+
+  function lerLocal(chave) { try { return JSON.parse(localStorage.getItem(chave)); } catch (e) { return null; } }
+  function gravarLocal(chave, v) { try { localStorage.setItem(chave, JSON.stringify(v)); } catch (e) {} }
+
+  function avisar(msg) {
+    var a = document.getElementById('aviso');
+    a.textContent = msg; a.hidden = false;
+    clearTimeout(avisar.t);
+    avisar.t = setTimeout(function () { a.hidden = true; }, 2200);
+  }
+
+  function copiarTexto(txt) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(txt);
+    return new Promise(function (ok, erro) {
+      var t = el('textarea', { readonly: true, style: 'position:fixed;top:-1000px;opacity:0' });
+      t.value = txt; document.body.appendChild(t); t.select();
+      try { document.execCommand('copy') ? ok() : erro(); } catch (e) { erro(e); }
+      t.remove();
+    });
+  }
+
+  // nome do livro: Sateré ou português; placeholders vêm entre [colchetes]
+  function ehProvisorio(l) { return !l.nome || l.nome.charAt(0) === '['; }
+  function nomeSat(l) { return ehProvisorio(l) ? l.nome_pt : l.nome; }
+  function nomeLivro(l) { return config.nomes === 'pt' ? l.nome_pt : nomeSat(l); }
+  function abrevLivro(l) {
+    if (config.nomes === 'pt' || ehProvisorio(l)) return l.abrev_pt;
+    if (l.abrev) return l.abrev;
+    var m = l.nome.match(/^(\d)\s*(.*)$/);
+    return m ? m[1] + m[2].slice(0, 2) : l.nome.slice(0, 3);
+  }
+
+  // ================= dados =================
+  function carregarLivros() {
+    return fetch('data/livros.json').then(function (r) {
+      if (!r.ok) throw new Error(r.status); return r.json();
+    }).then(function (d) { livros = d; return d; });
+  }
+  function livroPorId(id) {
+    for (var i = 0; i < livros.length; i++) if (livros[i].id === id) return livros[i];
+    return null;
+  }
+  function carregarLivro(id) {
+    if (!cacheLivros[id]) {
+      cacheLivros[id] = fetch('data/' + id + '.json').then(function (r) {
+        if (!r.ok) throw new Error(r.status); return r.json();
+      }).catch(function (e) { delete cacheLivros[id]; throw e; });
+    }
+    return cacheLivros[id];
+  }
+
+  // ================= rotas e histórico =================
+  // #/            início
+  // #/GEN         capítulos de um livro
+  // #/GEN/3       leitura
+  // #/config      configurações
+  function rotaDe(hash) {
+    var p = (hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
+    if (!p.length) return { tipo: 'inicio', hash: '#/' };
+    if (p[0] === 'config') return { tipo: 'config', hash: '#/config' };
+    var id = p[0].toUpperCase();
+    if (p.length === 1) return { tipo: 'livro', id: id, hash: '#/' + id };
+    return { tipo: 'leitura', id: id, cap: parseInt(p[1], 10) || 1, hash: '#/' + id + '/' + (parseInt(p[1], 10) || 1) };
+  }
+  function pai(rota) {
+    if (rota.tipo === 'leitura') return '#/' + rota.id;
+    return '#/';
+  }
+  function lerPilha() { try { return JSON.parse(sessionStorage.getItem('smb-pilha')) || []; } catch (e) { return []; } }
+  function gravarPilha() { try { sessionStorage.setItem('smb-pilha', JSON.stringify(pilha.slice(-50))); } catch (e) {} }
+
+  function ir(hash) { if (location.hash !== hash) location.hash = hash; }
+  function substituir(hash) {
+    pilha[pilha.length - 1] = hash; gravarPilha();
+    location.replace(hash);
+  }
+  function voltar() {
+    if (!rotaAtual) return;
+    if (rotaAtual.tipo === 'config') {
+      if (pilha.length > 1) history.back(); else substituir('#/');
+      return;
+    }
+    var alvo = pai(rotaAtual);
+    if (pilha.length > 1 && pilha[pilha.length - 2] === alvo) history.back();
+    else substituir(alvo);
+  }
+  function irInicio() {
+    var i = pilha.lastIndexOf('#/');
+    if (i >= 0 && i < pilha.length - 1) history.go(-(pilha.length - 1 - i));
+    else substituir('#/');
+  }
+
+  window.addEventListener('hashchange', function () {
+    var h = rotaDe(location.hash).hash;
+    if (pilha.length > 1 && pilha[pilha.length - 2] === h) pilha.pop();
+    else if (pilha[pilha.length - 1] !== h) pilha.push(h);
+    gravarPilha();
+    mostrar();
+  });
+
+  $voltar.addEventListener('click', voltar);
+  $inicio.addEventListener('click', irInicio);
+  $config.addEventListener('click', function () { ir('#/config'); });
+
+  function mostrar() {
+    var rota = rotaDe(location.hash);
+    var mesmaPagina = rotaAtual && rotaAtual.hash === rota.hash;
+    rotaAtual = rota;
+    fecharPainel();
+    $voltar.hidden = rota.tipo === 'inicio';
+    $inicio.hidden = rota.tipo === 'inicio' || rota.tipo === 'livro';
+    $config.hidden = rota.tipo === 'config';
+    $titulo.classList.remove('clicavel');
+    $titulo.onclick = null;
+    if (!mesmaPagina) window.scrollTo(0, 0);
+    liberarTela();
+
+    if (rota.tipo === 'inicio') return telaInicio();
+    if (rota.tipo === 'config') return telaConfig();
+    var livro = livroPorId(rota.id);
+    if (!livro) return substituir('#/');
+    if (rota.tipo === 'livro') return telaCapitulos(livro);
+    if (rota.cap < 1 || rota.cap > livro.capitulos) return substituir('#/' + livro.id + '/1');
+    return telaLeitura(livro, rota.cap);
+  }
+
+  function trocar(conteudo, titulo) {
+    $titulo.textContent = titulo || '';
+    document.title = titulo ? titulo + ' · Bíblia Sateré-Mawé' : 'Bíblia Sateré-Mawé';
+    $app.replaceChildren(conteudo);
+  }
+
+  // ================= tela inicial =================
+  function telaInicio() {
+    var frag = document.createDocumentFragment();
+    var ultimo = lerLocal('smb-ultimo');
+    var lu = ultimo && livroPorId(ultimo.id);
+    if (lu) {
+      frag.appendChild(el('a', { class: 'continuar', href: '#/' + lu.id + '/' + ultimo.cap }, [
+        el('span', null, [el('small', null, ['Continuar lendo']), el('strong', null, [nomeLivro(lu) + ' ' + ultimo.cap])]),
+        el('span', { html: svg(SETA_D) })
+      ]));
+    }
+    var banner = bannerInstalar();
+    if (banner) frag.appendChild(banner);
+
+    var wrap = el('div', { class: 'testamentos' });
+    ['AT', 'NT'].forEach(function (t) {
+      var grade = el('div', { class: 'grade-livros' });
+      livros.filter(function (l) { return l.testamento === t; }).forEach(function (l) {
+        var nome = nomeLivro(l);
+        grade.appendChild(el('a', {
+          class: 'livro' + (l.traduzido ? '' : ' sem-texto'), href: '#/' + l.id,
+          'aria-label': nome + (l.traduzido ? '' : ' (ainda sem texto)'), title: nome
+        }, [el('span', { class: 'abrev' }, [abrevLivro(l)]), el('span', { class: 'nome-completo' }, [nome])]));
+      });
+      wrap.appendChild(el('section', { class: 'testamento ' + t.toLowerCase() }, [el('h2', null, [ROTULO_TESTAMENTO[t]]), grade]));
+    });
+    frag.appendChild(wrap);
+    trocar(frag, 'Bíblia Sateré-Mawé');
+  }
+
+  // ================= grade de capítulos =================
+  function cabLivro(l) {
+    return el('header', { class: 'cab-livro' }, [el('h1', null, [nomeSat(l)]), el('p', null, [l.nome_pt])]);
+  }
+  function telaCapitulos(l) {
+    var ultimo = lerLocal('smb-ultimo');
+    var frag = document.createDocumentFragment();
+    frag.appendChild(cabLivro(l));
+    var grade = el('nav', { class: 'grade-caps', 'aria-label': 'Capítulos' });
+    for (var c = 1; c <= l.capitulos; c++) {
+      grade.appendChild(el('a', {
+        class: 'cap' + (ultimo && ultimo.id === l.id && ultimo.cap === c ? ' atual' : '') + (l.traduzido ? '' : ' sem-texto'),
+        href: '#/' + l.id + '/' + c
+      }, [c]));
+    }
+    frag.appendChild(grade);
+    if (!l.traduzido) frag.appendChild(el('p', { class: 'nota' }, ['Este livro ainda não tem texto publicado.']));
+    trocar(frag, nomeSat(l));
+  }
+
+  // ================= leitura =================
+  function telaLeitura(l, c) {
+    var titulo = nomeSat(l) + ' ' + c;
+    gravarLocal('smb-ultimo', { id: l.id, cap: c });
+    var wrap = el('article', { class: 'leitura' });
+    wrap.appendChild(cabLivro(l));
+    wrap.appendChild(navCap(l, c, false));
+    var texto = el('div', { class: 'texto', lang: 'mav' }, [el('p', { class: 'carregando' }, ['Carregando…'])]);
+    wrap.appendChild(texto);
+    wrap.appendChild(navCap(l, c, true));
+    trocar(wrap, titulo);
+    $titulo.classList.add('clicavel');
+    $titulo.onclick = function () { voltar(); };
+    ativarArraste(wrap, texto, l, c);
+    prenderTela();
+
+    carregarLivro(l.id).then(function (dados) {
+      if (rotaAtual.hash !== '#/' + l.id + '/' + c) return;
+      var cap = null;
+      for (var i = 0; i < dados.capitulos.length; i++) if (dados.capitulos[i].numero === c) cap = dados.capitulos[i];
+      texto.replaceChildren(cap ? montarCapitulo(cap, l) : el('p', { class: 'vazio' }, ['Este capítulo ainda não tem texto publicado.']));
+    }, function () {
+      if (rotaAtual.hash !== '#/' + l.id + '/' + c) return;
+      texto.replaceChildren(el('p', { class: 'vazio' }, [
+        l.traduzido ? 'Não foi possível abrir este texto. Verifique a conexão e tente de novo.' : 'Este livro ainda não tem texto publicado.'
+      ]));
+    });
+  }
+
+  function navCap(l, c, rodape) {
+    var ant = c > 1 ? '#/' + l.id + '/' + (c - 1) : null;
+    var prox = c < l.capitulos ? '#/' + l.id + '/' + (c + 1) : null;
+    function seta(href, d, rot) {
+      return el('a', {
+        class: 'seta' + (href ? '' : ' off'), href: href || '#', 'aria-label': rot, html: svg(d),
+        onclick: function (e) { e.preventDefault(); if (href) substituir(href); }
+      });
+    }
+    return el('nav', { class: 'nav-cap' + (rodape ? ' rodape' : ''), 'aria-label': 'Capítulos' }, [
+      seta(ant, SETA_E, 'Capítulo anterior'),
+      el('a', { class: 'rotulo', href: '#/' + l.id }, ['Capítulo ' + c]),
+      seta(prox, SETA_D, 'Próximo capítulo')
+    ]);
+  }
+
+  function montarCapitulo(cap, l) {
+    var frag = document.createDocumentFragment();
+    var primeiro = true;
+    cap.secoes.forEach(function (s) {
+      var sec = el('section', { class: 'secao' });
+      if (s.subtitulo) sec.appendChild(el('h2', { class: 'subtitulo' }, [s.subtitulo]));
+      s.paragrafos.forEach(function (par) {
+        if (!par.length) return;
+        var p = el('p', { class: primeiro ? 'primeiro' : null });
+        par.forEach(function (vs, i) {
+          if (primeiro && i === 0) {
+            p.appendChild(el('span', { class: 'num-cap', 'aria-hidden': 'true' }, [cap.numero]));
+          }
+          var span = el('span', { class: 'vs', 'data-v': vs.v }, []);
+          if (!(primeiro && i === 0 && vs.v === 1)) span.appendChild(el('sup', { class: 'vn' }, [vs.v]));
+          span.appendChild(document.createTextNode(vs.t));
+          p.appendChild(span);
+          p.appendChild(document.createTextNode(' '));
+        });
+        primeiro = false;
+        sec.appendChild(p);
+      });
+      frag.appendChild(sec);
+    });
+    var div = el('div', null, [frag]);
+    div.addEventListener('click', function (e) {
+      var alvo = e.target.closest('.vs');
+      if (!alvo) return;
+      var sel = window.getSelection && String(window.getSelection());
+      if (sel && sel.length > 1) return; // o usuário está selecionando texto
+      alternarVersiculo(alvo, cap, l);
+    });
+    return div;
+  }
+
+  // arrastar o dedo para os lados troca de capítulo
+  function ativarArraste(area, texto, l, c) {
+    var x0, y0, t0, dx, ativo, horizontal;
+    area.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) { ativo = false; return; }
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+      dx = 0; ativo = true; horizontal = null;
+    }, { passive: true });
+    area.addEventListener('touchmove', function (e) {
+      if (!ativo) return;
+      dx = e.touches[0].clientX - x0;
+      var dy = e.touches[0].clientY - y0;
+      if (horizontal === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) horizontal = Math.abs(dx) > Math.abs(dy) * 1.4;
+      if (horizontal) {
+        var limite = (dx > 0 && c === 1) || (dx < 0 && c === l.capitulos) ? 0.2 : 0.6;
+        texto.classList.add('arrastando');
+        texto.style.transform = 'translateX(' + dx * limite + 'px)';
+        texto.style.opacity = String(1 - Math.min(Math.abs(dx) / 600, 0.35));
+      }
+    }, { passive: true });
+    function fim() {
+      if (!ativo) return;
+      ativo = false;
+      texto.classList.remove('arrastando');
+      var rapido = Date.now() - t0 < 300 && Math.abs(dx) > 40;
+      var destino = null;
+      if (horizontal && (Math.abs(dx) > Math.min(110, window.innerWidth * 0.28) || rapido)) {
+        if (dx < 0 && c < l.capitulos) destino = c + 1;
+        if (dx > 0 && c > 1) destino = c - 1;
+      }
+      if (destino) {
+        texto.style.transform = 'translateX(' + (dx < 0 ? -40 : 40) + 'px)';
+        texto.style.opacity = '0';
+        setTimeout(function () { substituir('#/' + l.id + '/' + destino); }, 120);
+      } else {
+        texto.style.transform = ''; texto.style.opacity = '';
+      }
+    }
+    area.addEventListener('touchend', fim);
+    area.addEventListener('touchcancel', fim);
+  }
+
+  // setas do teclado no computador
+  document.addEventListener('keydown', function (e) {
+    if (!rotaAtual || rotaAtual.tipo !== 'leitura' || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    var l = livroPorId(rotaAtual.id);
+    if (e.key === 'ArrowRight' && rotaAtual.cap < l.capitulos) substituir('#/' + l.id + '/' + (rotaAtual.cap + 1));
+    if (e.key === 'ArrowLeft' && rotaAtual.cap > 1) substituir('#/' + l.id + '/' + (rotaAtual.cap - 1));
+    if (e.key === 'Escape') fecharPainel();
+  });
+
+  // ================= seleção e popup =================
+  function alternarVersiculo(span, cap, l) {
+    var v = Number(span.dataset.v);
+    if (!selecao || selecao.livro !== l || selecao.capitulo !== cap.numero) {
+      limparSelecao();
+      selecao = { livro: l, capitulo: cap.numero, cap: cap, vs: [] };
+    }
+    var i = selecao.vs.indexOf(v);
+    if (i >= 0) selecao.vs.splice(i, 1); else selecao.vs.push(v);
+    selecao.vs.sort(function (a, b) { return a - b; });
+    $app.querySelectorAll('.vs[data-v="' + v + '"]').forEach(function (s) { s.classList.toggle('sel', i < 0); });
+    if (!selecao.vs.length) return fecharPainel();
+    abrirPainel();
+  }
+
+  function dadosSelecao() {
+    var mapa = {};
+    selecao.cap.secoes.forEach(function (s) { s.paragrafos.forEach(function (p) { p.forEach(function (x) { mapa[x.v] = x.t; }); }); });
+    var vs = selecao.vs.map(function (v) { return { v: v, t: mapa[v] }; });
+    return {
+      livro: selecao.livro, capitulo: selecao.capitulo, versiculos: vs,
+      referencia: nomeSat(selecao.livro) + ' ' + selecao.capitulo + ':' + intervalos(selecao.vs)
+    };
+  }
+  function intervalos(lista) {
+    var partes = [], ini = lista[0], ant = lista[0];
+    for (var i = 1; i <= lista.length; i++) {
+      var v = lista[i];
+      if (v === ant + 1) { ant = v; continue; }
+      partes.push(ini === ant ? String(ini) : ini + '-' + ant);
+      ini = ant = v;
+    }
+    return partes.join(',');
+  }
+  function textoParaCopiar(sel) {
+    var corpo = sel.versiculos.map(function (x, i) {
+      return (sel.versiculos.length > 1 && config.numeros ? x.v + ' ' : '') + x.t;
+    }).join(' ');
+    return config.copiarRef ? corpo + '\n— ' + sel.referencia : corpo;
+  }
+
+  function abrirPainel() {
+    var sel = dadosSelecao();
+    document.getElementById('painel-ref').textContent = sel.referencia;
+    var acoes = document.getElementById('painel-acoes');
+    acoes.replaceChildren();
+    ACOES_VERSICULO.forEach(function (a) {
+      if (a.mostrar && !a.mostrar(sel)) return;
+      acoes.appendChild(el('button', {
+        class: 'acao', type: 'button', 'data-acao': a.id, html: svg(a.icone) + '<span></span>',
+        onclick: function () { a.executar(dadosSelecao()); }
+      }));
+      acoes.lastChild.querySelector('span').textContent = a.rotulo;
+    });
+    document.getElementById('painel').hidden = false;
+  }
+  function limparSelecao() {
+    $app.querySelectorAll('.vs.sel').forEach(function (s) { s.classList.remove('sel'); });
+    selecao = null;
+  }
+  function fecharPainel() {
+    document.getElementById('painel').hidden = true;
+    limparSelecao();
+  }
+  document.getElementById('painel-fechar').addEventListener('click', fecharPainel);
+
+  // ================= configurações =================
+  function opcao(rotulo, ajuda, controle) {
+    return el('div', { class: 'opcao' }, [el('div', { class: 'rot' }, [rotulo, ajuda ? el('small', null, [ajuda]) : null]), controle]);
+  }
+  function segmentado(chave, itens) {
+    var box = el('div', { class: 'seg', role: 'group' });
+    itens.forEach(function (it) {
+      box.appendChild(el('button', {
+        type: 'button', 'aria-pressed': String(config[chave] === it[0]),
+        onclick: function () {
+          config[chave] = it[0]; salvarConfig();
+          box.querySelectorAll('button').forEach(function (b, i) { b.setAttribute('aria-pressed', String(itens[i][0] === config[chave])); });
+        }
+      }, [it[1]]));
+    });
+    return box;
+  }
+  function chave(nome, aoMudar) {
+    var input = el('input', { type: 'checkbox', role: 'switch' });
+    input.checked = !!config[nome];
+    input.addEventListener('change', function () { config[nome] = input.checked; salvarConfig(); if (aoMudar) aoMudar(); });
+    return el('label', { class: 'chave' }, [input, el('span')]);
+  }
+
+  function telaConfig() {
+    var out = el('output', null, [config.fonte]);
+    function mudarFonte(d) {
+      config.fonte = Math.max(14, Math.min(30, config.fonte + d)); out.textContent = config.fonte; salvarConfig();
+    }
+    var tam = el('div', { class: 'tamanho' }, [
+      el('button', { type: 'button', 'aria-label': 'Diminuir texto', onclick: function () { mudarFonte(-1); } }, ['A−']),
+      out,
+      el('button', { type: 'button', 'aria-label': 'Aumentar texto', onclick: function () { mudarFonte(1); } }, ['A+'])
+    ]);
+    var amostra = el('p', { class: 'amostra' }, [el('sup', { class: 'vn' }, ['1']), 'Exemplo do texto de leitura com o tamanho escolhido.']);
+
+    var statusOffline = el('small', null, ['Verificando…']);
+    var btnInstalar = el('button', { class: 'btn', type: 'button', hidden: !instalarEvento, onclick: pedirInstalacao }, ['Instalar']);
+
+    var pagina = el('div', { class: 'config' }, [
+      el('h1', null, ['Configurações']),
+      el('section', { class: 'grupo' }, [
+        el('h2', null, ['Tela inicial']),
+        opcao('Nomes dos livros', null, segmentado('nomes', [['sat', 'Sateré'], ['pt', 'Português']]))
+      ]),
+      el('section', { class: 'grupo' }, [
+        el('h2', null, ['Leitura']),
+        opcao('Tamanho do texto', null, tam),
+        amostra,
+        opcao('Letra', null, segmentado('fonteTipo', [['serifa', 'Clássica'], ['sem-serifa', 'Simples']])),
+        opcao('Tema', null, segmentado('tema', [['auto', 'Auto'], ['claro', 'Claro'], ['sepia', 'Sépia'], ['escuro', 'Escuro']])),
+        opcao('Números dos versículos', null, chave('numeros')),
+        opcao('Subtítulos', null, chave('subtitulos')),
+        opcao('Manter a tela ligada', 'Enquanto um capítulo estiver aberto. Útil para ler em voz alta.', chave('telaLigada'))
+      ]),
+      el('section', { class: 'grupo' }, [
+        el('h2', null, ['Copiar']),
+        opcao('Incluir a referência', 'Ex.: “— Ienesi 1:3”', chave('copiarRef'))
+      ]),
+      el('section', { class: 'grupo' }, [
+        el('h2', null, ['Uso sem internet']),
+        opcao('Texto salvo no aparelho', statusOffline, null),
+        opcao('Instalar como aplicativo', ehIOS() && !ehStandalone()
+          ? 'No iPhone: toque em Compartilhar e depois em “Adicionar à Tela de Início”.'
+          : (ehStandalone() ? 'Já instalado.' : 'Adiciona um ícone na tela do celular.'), btnInstalar)
+      ]),
+      el('p', { class: 'sobre' }, ['Bíblia Sateré-Mawé'])
+    ]);
+    trocar(pagina, 'Configurações');
+    verificarOffline().then(function (t) { statusOffline.textContent = t; });
+  }
+
+  // ================= offline e instalação =================
+  function ehIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function ehStandalone() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
+
+  function verificarOffline() {
+    if (!('serviceWorker' in navigator) || !window.caches) return Promise.resolve('Este navegador não permite uso offline.');
+    var arquivos = ['data/livros.json'].concat(livros.filter(function (l) { return l.traduzido; }).map(function (l) { return 'data/' + l.id + '.json'; }));
+    return Promise.all(arquivos.map(function (a) { return caches.match(a, { ignoreSearch: true }); })).then(function (r) {
+      var ok = r.filter(Boolean).length;
+      var n = arquivos.length - 1;
+      if (ok === arquivos.length) return 'Tudo pronto: ' + n + (n === 1 ? ' livro salvo.' : ' livros salvos.') + ' Funciona sem internet.';
+      return 'Baixando… (' + Math.max(0, ok - 1) + ' de ' + n + ' livros). Mantenha a internet ligada um instante.';
+    });
+  }
+
+  function bannerInstalar() {
+    if (ehStandalone() || lerLocal('smb-banner-fechado')) return null;
+    var podeIOS = ehIOS();
+    if (!instalarEvento && !podeIOS) return null;
+    var b = el('div', { class: 'instalar' }, [
+      el('p', null, [podeIOS
+        ? 'Para usar sem internet, instale: toque em Compartilhar e depois em “Adicionar à Tela de Início”.'
+        : 'Instale o aplicativo para ler sem internet.']),
+      podeIOS ? null : el('button', { class: 'btn-pri', type: 'button', onclick: pedirInstalacao }, ['Instalar']),
+      el('button', { type: 'button', 'aria-label': 'Fechar aviso', html: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+        onclick: function () { gravarLocal('smb-banner-fechado', true); b.remove(); } })
+    ]);
+    return b;
+  }
+  function pedirInstalacao() {
+    if (!instalarEvento) return;
+    instalarEvento.prompt();
+    instalarEvento.userChoice.finally(function () { instalarEvento = null; mostrar(); });
+  }
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); instalarEvento = e;
+    if (rotaAtual && (rotaAtual.tipo === 'inicio' || rotaAtual.tipo === 'config')) mostrar();
+  });
+  window.addEventListener('appinstalled', function () { instalarEvento = null; avisar('Aplicativo instalado'); });
+
+  // manter a tela ligada (Wake Lock)
+  function prenderTela() {
+    if (!config.telaLigada || !('wakeLock' in navigator) || wakeLock) return;
+    navigator.wakeLock.request('screen').then(function (w) {
+      wakeLock = w; w.addEventListener('release', function () { wakeLock = null; });
+    }).catch(function () {});
+  }
+  function liberarTela() { if (wakeLock) { wakeLock.release(); wakeLock = null; } }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && rotaAtual && rotaAtual.tipo === 'leitura') prenderTela();
+  });
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+    });
+    navigator.serviceWorker.addEventListener('message', function (e) {
+      if (e.data && e.data.tipo === 'atualizado') {
+        cacheLivros = {};
+        carregarLivros().then(function () { avisar('Texto atualizado'); if (rotaAtual && rotaAtual.tipo !== 'leitura') mostrar(); });
+      }
+    });
+  }
+
+  // ================= início =================
+  aplicarConfig();
+  carregarLivros().then(function () {
+    var h = rotaDe(location.hash).hash;
+    if (pilha[pilha.length - 1] !== h) { pilha = [h]; gravarPilha(); }
+    mostrar();
+  }, function () {
+    $app.replaceChildren(el('p', { class: 'vazio' }, ['Não foi possível carregar a Bíblia. Abra uma vez com internet para salvar no aparelho.']));
+  });
+})();
