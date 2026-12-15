@@ -13,6 +13,7 @@
   --nt: #e4ece1;           /* blocos do Novo Testamento */
   --destaque: #f5e4c3;     /* fundo do subtítulo */
   --selecao: #f8dcb0;      /* versículo selecionado */
+  --amarelo: #fbe38a; --verde: #cdeab4; --azul: #c4def5; --rosa: #f7cad8;
   --sombra: 0 6px 24px rgba(40, 25, 10, .14);
   --fs-leitura: 19px;
   --entre-linhas: 1.7;
@@ -28,6 +29,7 @@
     --bg: #15120f; --sup: #1f1b17; --sup-2: #27221d; --texto: #ece5dc; --suave: #a59a8f;
     --linha: #332c26; --pri: #e0895c; --pri-txt: #1a120d; --at: #2a221c; --nt: #1f271f;
     --destaque: #3a2c1c; --selecao: #5a3b1e; --sombra: 0 6px 24px rgba(0,0,0,.5);
+    --amarelo: #5c4c14; --verde: #2f4a24; --azul: #213f5a; --rosa: #5a2a3a;
     color-scheme: dark;
   }
 }
@@ -35,6 +37,7 @@
   --bg: #15120f; --sup: #1f1b17; --sup-2: #27221d; --texto: #ece5dc; --suave: #a59a8f;
   --linha: #332c26; --pri: #e0895c; --pri-txt: #1a120d; --at: #2a221c; --nt: #1f271f;
   --destaque: #3a2c1c; --selecao: #5a3b1e; --sombra: 0 6px 24px rgba(0,0,0,.5);
+    --amarelo: #5c4c14; --verde: #2f4a24; --azul: #213f5a; --rosa: #5a2a3a;
   color-scheme: dark;
 }
 :root[data-tema="sepia"] {
@@ -95,7 +98,8 @@ main { outline: none; padding: 16px max(14px, env(safe-area-inset-left)) 40px; m
 }
 .continuar small { display: block; color: var(--suave); font-size: 13px; }
 .continuar strong { font-size: 17px; }
-.continuar svg { margin-left: auto; color: var(--pri); }
+.continuar svg { color: var(--pri); }
+.continuar > span:last-child { margin-left: auto; display: grid; }
 
 .instalar {
   display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; margin: 0 0 18px;
@@ -181,7 +185,19 @@ main { outline: none; padding: 16px max(14px, env(safe-area-inset-left)) 40px; m
   font-size: 2.7em; line-height: .9; margin: .08em .18em 0 0;
 }
 .vs { cursor: pointer; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.vs.sel { background: var(--selecao); }
+.vs[data-cor="amarelo"] { background: var(--amarelo); }
+.vs[data-cor="verde"] { background: var(--verde); }
+.vs[data-cor="azul"] { background: var(--azul); }
+.vs[data-cor="rosa"] { background: var(--rosa); }
+.vs.sel { background: var(--selecao); text-decoration: underline dotted 2px var(--pri); text-underline-offset: .25em; }
+.vs.sel[data-cor] { background-color: inherit; }
+.vs.sel[data-cor="amarelo"] { background: var(--amarelo); }
+.vs.sel[data-cor="verde"] { background: var(--verde); }
+.vs.sel[data-cor="azul"] { background: var(--azul); }
+.vs.sel[data-cor="rosa"] { background: var(--rosa); }
+.vs.fav::after { content: "★"; font-family: var(--fonte-ui); font-size: .6em; color: var(--pri); vertical-align: .45em; margin-left: .15em; }
+.vs.piscar { animation: piscar 2s ease-out; }
+@keyframes piscar { 0%, 45% { background-color: var(--selecao); } 100% { background-color: transparent; } }
 .vn {
   font-family: var(--fonte-ui); font-size: .62em; font-weight: 700; color: var(--pri);
   vertical-align: .45em; line-height: 0; margin: 0 .2em 0 .1em; user-select: none; -webkit-user-select: none;
@@ -219,7 +235,7 @@ main { outline: none; padding: 16px max(14px, env(safe-area-inset-left)) 40px; m
 
 /* ---------- balão do versículo ---------- */
 .painel {
-  position: absolute; z-index: 25; display: flex; gap: 2px; padding: 4px;
+  position: absolute; z-index: 25; display: flex; flex-direction: column; gap: 2px; padding: 6px 4px 4px;
   background: var(--texto); color: var(--bg); border-radius: 10px; box-shadow: var(--sombra);
   animation: aparece .12s ease-out;
 }
@@ -235,6 +251,58 @@ main { outline: none; padding: 16px max(14px, env(safe-area-inset-left)) 40px; m
 }
 .acao:hover, .acao:active { background: color-mix(in srgb, var(--bg) 18%, transparent); }
 .acao svg { width: 18px; height: 18px; }
+.acao.ativo svg { fill: currentColor; }
+.painel-acoes { display: flex; gap: 2px; }
+.painel-cores { display: flex; gap: 10px; justify-content: center; padding: 2px 6px 6px; }
+.cor { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.cor[data-cor="amarelo"] { background: #f5d453; } .cor[data-cor="verde"] { background: #9fd27c; }
+.cor[data-cor="azul"] { background: #8fc1ec; } .cor[data-cor="rosa"] { background: #ef9fb8; }
+.cor[aria-pressed="true"] { border-color: var(--bg); box-shadow: 0 0 0 2px var(--texto); }
+.cor.tirar { background: none; border: 1px solid color-mix(in srgb, var(--bg) 50%, transparent); display: grid; place-items: center; color: inherit; }
+.cor.tirar svg { width: 14px; height: 14px; }
+
+/* ---------- pular rápido ---------- */
+.caret { display: inline-block; vertical-align: middle; margin-left: 2px; color: var(--suave); }
+.caret svg { width: 18px; height: 18px; }
+.pular { position: fixed; inset: 0; z-index: 35; }
+.pular-fundo { position: absolute; inset: 0; background: rgba(0,0,0,.35); }
+.pular-caixa {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 85vh; margin: 0 auto; max-width: 640px;
+  display: flex; flex-direction: column; background: var(--bg); border-radius: 16px 16px 0 0; box-shadow: var(--sombra);
+  animation: sobe .18s ease-out; padding-bottom: env(safe-area-inset-bottom);
+}
+@keyframes sobe { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (min-width: 700px) { .pular-caixa { top: 8vh; bottom: auto; border-radius: 16px; } }
+.pular-cab { display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 16px; border-bottom: 1px solid var(--linha); }
+.pular-cab strong { flex: 1; font-size: 17px; }
+.pular-cab .topo-btn:first-child + strong { margin-left: -6px; }
+.pular-corpo { overflow-y: auto; padding: 14px 14px 20px; display: grid; gap: 16px; -webkit-overflow-scrolling: touch; }
+.pular .grade-livros, .grade-livros.compacta { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); }
+.pular .livro { justify-content: center; text-align: center; min-height: 46px; padding: 4px; border: 0; cursor: pointer; font: inherit; font-weight: 600; }
+.livro.atual, .pular .livro.atual { background: var(--pri); color: var(--pri-txt); opacity: 1; }
+.pular .cap { border: 0; cursor: pointer; font: inherit; font-size: 17px; font-weight: 600; }
+
+/* ---------- busca e meus versículos ---------- */
+.busca { max-width: 680px; margin: 0 auto; }
+.busca h1 { font-size: 22px; margin: 0 0 14px; }
+.busca-form { display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--linha); border-radius: 12px; background: var(--sup); }
+.busca-form > span { color: var(--suave); display: grid; }
+.busca-campo { flex: 1; min-width: 0; border: 0; background: none; padding: 12px 0; font: inherit; font-size: 17px; color: var(--texto); outline: none; }
+.busca-info { color: var(--suave); font-size: 14px; margin: 12px 2px; }
+.resultados { list-style: none; margin: 0; padding: 0; }
+.resultados li { display: flex; align-items: flex-start; border-bottom: 1px solid var(--linha); }
+.resultados a { flex: 1; display: block; padding: 12px 4px; color: inherit; text-decoration: none; }
+.resultados strong { display: block; font-size: 14px; color: var(--pri); margin-bottom: 2px; }
+.trecho { font-family: var(--fonte-leitura); font-size: 17px; line-height: 1.5; }
+.resultados mark { background: var(--destaque); color: inherit; border-radius: 3px; padding: 0 1px; }
+.marcados li[data-cor] { border-left: 5px solid; padding-left: 8px; }
+.marcados li[data-cor="amarelo"] { border-left-color: #f5d453; } .marcados li[data-cor="verde"] { border-left-color: #9fd27c; }
+.marcados li[data-cor="azul"] { border-left-color: #8fc1ec; } .marcados li[data-cor="rosa"] { border-left-color: #ef9fb8; }
+.remover { border: 0; background: none; color: var(--suave); width: 40px; height: 44px; display: grid; place-items: center; cursor: pointer; }
+.remover svg { width: 18px; height: 18px; }
+.abas { margin-bottom: 6px; }
+.continuar.sec { background: none; padding: 10px 14px; }
+.continuar .ico { color: var(--pri); display: grid; }
 
 /* ---------- aviso rápido ---------- */
 .aviso {
