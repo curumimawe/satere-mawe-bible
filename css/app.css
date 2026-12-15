@@ -162,7 +162,7 @@ body.com-banner { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
 }
 .cap.atual { background: var(--pri); color: var(--pri-txt); }
 .cap.sem-texto { opacity: .5; }
-.nota { text-align: center; color: var(--suave); font-size: 14px; margin: 18px auto 0; max-width: 520px; }
+.nota-livro { text-align: center; color: var(--suave); font-size: 14px; margin: 18px auto 0; max-width: 520px; }
 
 /* ---------- leitura ---------- */
 .leitura { max-width: 680px; margin: 0 auto; touch-action: pan-y; }
@@ -215,6 +215,73 @@ body.com-banner { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
 .sem-numeros .vn { display: none; }
 .sem-subtitulos .subtitulo { display: none; }
 .sem-subtitulos .secao + .secao p:first-child { text-indent: 1.2em; }
+
+/* ---------- notas ---------- */
+.notas { display: none; text-align: left; }
+.nota-ico {
+  border: 0; background: none; padding: 0 .1em; margin-left: .15em; color: var(--pri); cursor: pointer;
+  vertical-align: .1em; line-height: 0;
+}
+.nota-ico svg { width: 1.05em; height: 1.05em; }
+.notas-titulo { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); margin: 0 0 12px; }
+.notas-vazio { color: var(--suave); font-size: 14px; }
+.notas-lista { display: grid; gap: 12px; }
+.nota { background: var(--sup); border: 1px solid var(--linha); border-left: 4px solid var(--pri); border-radius: 10px; padding: 10px 12px 12px; }
+.nota.piscar { animation: piscar-nota 1.6s ease-out; }
+@keyframes piscar-nota { 0%, 40% { background: var(--destaque); } 100% { background: var(--sup); } }
+.nota-cab { display: flex; align-items: center; gap: 2px; }
+.nota-ref { flex: 1; text-align: left; border: 0; background: none; padding: 2px 0; font-weight: 750; font-size: 16px; cursor: pointer; color: var(--texto); }
+.nota-btn { border: 0; background: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; color: var(--suave); cursor: pointer; }
+.nota-btn:hover { background: var(--sup-2); color: var(--texto); }
+.nota-btn svg { width: 18px; height: 18px; }
+.nota-titulo {
+  margin: 4px 0 6px; font-weight: 700; font-size: 15px; line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+}
+.nota-campo-titulo {
+  width: 100%; resize: vertical; border: 1px solid var(--linha); border-radius: 8px; padding: 8px 10px; margin: 4px 0 8px;
+  background: var(--bg); color: var(--texto); font: inherit; font-weight: 700; font-size: 15px; line-height: 1.4;
+}
+.nota-campo-titulo:focus { outline: 2px solid var(--pri); outline-offset: 0; }
+.nota-texto { margin: 0; white-space: pre-wrap; font-size: 15px; line-height: 1.5; }
+.nota-campo {
+  width: 100%; min-height: 110px; resize: vertical; border: 1px solid var(--linha); border-radius: 8px; padding: 10px;
+  background: var(--bg); color: var(--texto); font: inherit; font-size: 15px; line-height: 1.5;
+}
+.nota-campo:focus { outline: 2px solid var(--pri); outline-offset: 0; }
+.nota-acoes, .nota-confirma { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 8px; }
+.nota-confirma span { flex: 1; font-size: 14px; }
+.btn.perigo { background: #b3261e; color: #fff; }
+
+.fab-notas {
+  position: fixed; z-index: 23; right: max(16px, env(safe-area-inset-right));
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  width: 54px; height: 54px; border-radius: 50%; border: 0; cursor: pointer;
+  display: grid; place-items: center; background: var(--pri); color: var(--pri-txt); box-shadow: var(--sombra);
+}
+.fab-notas svg { width: 24px; height: 24px; }
+body.com-banner .fab-notas { bottom: calc(76px + env(safe-area-inset-bottom)); }
+
+/* celular: o botão alterna entre o texto e as notas */
+@media (max-width: 999px) {
+  body.notas-abertas .leitura { display: none; }
+  body.editando-nota .fab-notas { display: none; } /* não cobre o botão Salvar */
+  body.notas-abertas .notas { display: block; max-width: 680px; margin: 0 auto; padding-bottom: 80px; }
+}
+/* tela grande: notas ao lado do texto */
+@media (min-width: 1000px) {
+  .leitura-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 36px; align-items: start; }
+  .leitura-layout .leitura { margin: 0 auto; width: 100%; }
+  .notas {
+    display: block; position: sticky; top: calc(var(--topo-h) + env(safe-area-inset-top) + 16px);
+    max-height: calc(100vh - var(--topo-h) - 32px); overflow-y: auto; padding: 16px 14px 80px;
+    background: var(--sup-2); border: 1px solid var(--linha); border-radius: 14px;
+  }
+  body.notas-fechadas .leitura-layout { grid-template-columns: minmax(0, 1fr); }
+  body.notas-fechadas .notas { display: none; }
+  .fab-notas { right: 28px; bottom: 28px; }
+  body.com-banner .fab-notas { bottom: 84px; }
+}
 
 /* ---------- configurações ---------- */
 .config { max-width: 560px; margin: 0 auto; }
@@ -345,6 +412,8 @@ body.com-banner { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
   .aviso { bottom: calc(80px + env(safe-area-inset-bottom)); }
   /* no celular, busca, início e configurações ficam só na barra de baixo */
   #btn-busca, #btn-inicio, #btn-config { display: none; }
+  .fab-notas { bottom: calc(59px + 16px + env(safe-area-inset-bottom)); }
+  body.com-banner .fab-notas { bottom: calc(59px + 50px + 16px + env(safe-area-inset-bottom)); }
   body[data-rota="busca"] #btn-voltar, body[data-rota="marcados"] #btn-voltar, body[data-rota="config"] #btn-voltar { display: none; }
   body[data-rota="busca"] .topo, body[data-rota="marcados"] .topo, body[data-rota="config"] .topo { padding-left: max(12px, env(safe-area-inset-left)); }
   .pular-caixa { z-index: 1; }

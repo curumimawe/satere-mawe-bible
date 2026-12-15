@@ -38,6 +38,18 @@
       }
     },
     {
+      id: 'nota',
+      rotulo: 'Nota',
+      icone: '<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 12h8M8 16h5"/>',
+      ativo: function (sel) { return !!notaDe(sel.livro.id, sel.capitulo, sel.versiculos[0].v); },
+      executar: function (sel) {
+        var k = chaveVs(sel.livro.id, sel.capitulo, sel.versiculos[0].v);
+        var vs = sel.versiculos.map(function (x) { return x.v; });
+        fecharPainel();
+        abrirNotas(k, { vs: vs });
+      }
+    },
+    {
       id: 'favoritar',
       rotulo: 'Favoritar',
       icone: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/>',
@@ -89,7 +101,9 @@
   var instalarEvento = null;  // beforeinstallprompt (Android/Chrome)
   var wakeLock = null;
   // destaques e favoritos, salvos só no aparelho
-  var marcas = Object.assign({ cores: {}, favs: {} }, lerLocal('smb-marcas') || {});
+  var marcas = Object.assign({ cores: {}, favs: {}, notas: {} }, lerLocal('smb-marcas') || {});
+  // notas: { "GEN.1.6": { vs: [6, 7], texto: "…", ts } } (a chave é o primeiro versículo)
+  function notaDe(id, c, v) { return marcas.notas[chaveVs(id, c, v)]; }
   function chaveVs(id, c, v) { return id + '.' + c + '.' + v; }
   function gravarMarcas() { gravarLocal('smb-marcas', marcas); aplicarMarcas(); }
 
@@ -249,7 +263,10 @@
     var p = (hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
     if (!p.length) return { tipo: 'inicio', hash: '#/' };
     if (p[0] === 'config') return { tipo: 'config', hash: '#/config' };
-    if (p[0] === 'marcados') return { tipo: 'marcados', aba: p[1] === 'destaques' ? 'destaques' : 'favoritos', hash: '#/marcados' + (p[1] === 'destaques' ? '/destaques' : '') };
+    if (p[0] === 'marcados') {
+      var aba = p[1] === 'destaques' || p[1] === 'notas' ? p[1] : 'favoritos';
+      return { tipo: 'marcados', aba: aba, hash: '#/marcados' + (aba === 'favoritos' ? '' : '/' + aba) };
+    }
     if (p[0] === 'busca') {
       var q = p[1] ? decodeURIComponent(p.slice(1).join('/')) : '';
       return { tipo: 'busca', q: q, hash: '#/busca' + (q ? '/' + encodeURIComponent(q) : '') };
@@ -336,6 +353,8 @@
     $titulo.classList.remove('clicavel');
     $titulo.onclick = null;
     fecharPular();
+    document.body.classList.remove('notas-abertas');
+    if (rota.tipo !== 'leitura') { capAtual = null; $notas = null; notaEditando = null; document.body.classList.remove('editando-nota'); }
     if (!mesmaPagina) window.scrollTo(0, 0);
     liberarTela();
 
@@ -406,7 +425,7 @@
       }, [c]));
     }
     frag.appendChild(grade);
-    if (!l.traduzido) frag.appendChild(el('p', { class: 'nota' }, ['Este livro ainda não tem texto publicado.']));
+    if (!l.traduzido) frag.appendChild(el('p', { class: 'nota-livro' }, ['Este livro ainda não tem texto publicado.']));
     trocar(frag, nomeSat(l), { id: l.id });
   }
 
@@ -420,7 +439,14 @@
     var texto = el('div', { class: 'texto', lang: 'mav' }, [el('p', { class: 'carregando' }, ['Carregando…'])]);
     wrap.appendChild(texto);
     wrap.appendChild(navCap(l, c, true));
-    trocar(wrap, titulo, { id: l.id, cap: c });
+    capAtual = null; notaEditando = null;
+    $notas = el('aside', { class: 'notas', 'aria-label': 'Notas' });
+    var fab = el('button', {
+      type: 'button', class: 'fab-notas', 'aria-label': 'Notas', html: svg('<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 12h8M8 16h5"/>'),
+      onclick: function () { alternarNotas(); }
+    });
+    trocar(el('div', { class: 'leitura-layout' }, [wrap, $notas, fab]), titulo, { id: l.id, cap: c });
+    atualizarFab();
     ativarArraste(wrap, texto, l, c);
     prenderTela();
 
@@ -429,7 +455,9 @@
       var cap = null;
       for (var i = 0; i < dados.capitulos.length; i++) if (dados.capitulos[i].numero === c) cap = dados.capitulos[i];
       texto.replaceChildren(cap ? montarCapitulo(cap, l) : el('p', { class: 'vazio' }, ['Este capítulo ainda não tem texto publicado.']));
+      capAtual = cap ? { livro: l, cap: cap } : null;
       aplicarMarcas();
+      desenharNotas();
       if (vAlvo) irParaVersiculo(vAlvo);
     }, function () {
       if (rotaAtual.tipo !== 'leitura' || rotaAtual.id !== l.id || rotaAtual.cap !== c) return;
@@ -437,6 +465,151 @@
         l.traduzido ? 'Não foi possível abrir este texto. Verifique a conexão e tente de novo.' : 'Este livro ainda não tem texto publicado.'
       ]));
     });
+  }
+
+  // ================= notas =================
+  var capAtual = null;   // { livro, cap } do capítulo aberto
+  var $notas = null;
+  var notaEditando = null; // { k, vs, nova }
+  var telaGrande = window.matchMedia('(min-width: 1000px)');
+
+  function notasAbertas() {
+    return telaGrande.matches ? !document.body.classList.contains('notas-fechadas') : document.body.classList.contains('notas-abertas');
+  }
+  function alternarNotas(abrir) {
+    if (abrir === undefined) abrir = !notasAbertas();
+    if (telaGrande.matches) {
+      document.body.classList.toggle('notas-fechadas', !abrir);
+      gravarLocal('smb-notas-fechadas', !abrir);
+    } else {
+      document.body.classList.toggle('notas-abertas', abrir);
+      window.scrollTo(0, 0);
+    }
+    atualizarFab();
+  }
+  function atualizarFab() {
+    var fab = $app.querySelector('.fab-notas');
+    if (!fab) return;
+    var aberto = notasAbertas();
+    // aberto no celular: o botão volta para o texto
+    fab.innerHTML = aberto
+      ? svg(telaGrande.matches ? '<path d="M13 6l6 6-6 6M5 12h14"/>' : '<path d="M2 5.5C4.5 4 8 4 12 6c4-2 7.5-2 10-.5V19c-2.5-1.5-6-1.5-10 .5-4-2-7.5-2-10-.5z"/><path d="M12 6v13.5"/>')
+      : svg('<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 12h8M8 16h5"/>');
+    fab.setAttribute('aria-label', aberto ? (telaGrande.matches ? 'Esconder notas' : 'Voltar ao texto') : 'Abrir notas');
+    fab.classList.toggle('ativo', aberto);
+  }
+  telaGrande.addEventListener('change', atualizarFab);
+  if (lerLocal('smb-notas-fechadas')) document.body.classList.add('notas-fechadas');
+
+  // abre o painel; com k, rola até a nota (e edita, se for nova ou se pedir)
+  function abrirNotas(k, nova) {
+    if (nova) {
+      var existente = marcas.notas[k];
+      if (!existente) {
+        // a nota é criada na hora, com o título igual ao texto do versículo (já selecionado para trocar)
+        marcas.notas[k] = { vs: nova.vs, titulo: textoVersos(nova.vs).texto, texto: '', ts: Date.now() };
+        gravarLocal('smb-marcas', marcas);
+        aplicarMarcas();
+      }
+      notaEditando = { k: k, vs: marcas.notas[k].vs, selecionarTitulo: !existente };
+    }
+    alternarNotas(true);
+    desenharNotas();
+    var card = $notas && $notas.querySelector('[data-k="' + k + '"]');
+    if (card) {
+      card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      card.classList.remove('piscar'); void card.offsetWidth; card.classList.add('piscar');
+      var tit = card.querySelector('.nota-campo-titulo');
+      if (tit && notaEditando && notaEditando.selecionarTitulo) { tit.focus(); tit.select(); notaEditando.selecionarTitulo = false; }
+      else { var ta = card.querySelector('textarea'); if (ta) ta.focus(); }
+    }
+  }
+
+  function textoVersos(vs) {
+    var mapa = {};
+    capAtual.cap.secoes.forEach(function (s) { s.paragrafos.forEach(function (p) { p.forEach(function (x) { mapa[x.v] = x; }); }); });
+    var todos = [], partes = [];
+    vs.forEach(function (v) {
+      var x = mapa[v]; if (!x) return;
+      for (var n = x.v; n <= (x.ate || x.v); n++) todos.push(n);
+      partes.push((vs.length > 1 ? numVs(x) + ' ' : '') + x.t);
+    });
+    return { ref: capAtual.cap.numero + ':' + intervalos(todos.length ? todos : vs), texto: partes.join(' ') };
+  }
+
+  function desenharNotas() {
+    if (!$notas || !capAtual) return;
+    document.body.classList.toggle('editando-nota', !!notaEditando);
+    var pre = capAtual.livro.id + '.' + capAtual.cap.numero + '.';
+    var chaves = Object.keys(marcas.notas).filter(function (k) { return k.indexOf(pre) === 0; });
+    chaves.sort(function (a, b) { return +a.split('.')[2] - +b.split('.')[2]; });
+    var lista = el('div', { class: 'notas-lista' });
+    chaves.forEach(function (k) {
+      var n = marcas.notas[k];
+      lista.appendChild(cartaoNota(k, n));
+    });
+    $notas.replaceChildren(
+      el('h2', { class: 'notas-titulo' }, ['Notas · ' + nomeSat(capAtual.livro) + ' ' + capAtual.cap.numero]),
+      chaves.length ? lista : el('p', { class: 'notas-vazio' }, ['Nenhuma nota neste capítulo. Toque num versículo e depois em “Nota”.'])
+    );
+  }
+
+  function cartaoNota(k, n) {
+    var info = textoVersos(n.vs);
+    var v = +k.split('.')[2];
+    var editando = notaEditando && notaEditando.k === k;
+    var card = el('article', { class: 'nota' + (editando ? ' editando' : ''), 'data-k': k });
+    var cab = el('div', { class: 'nota-cab' }, [
+      el('button', { type: 'button', class: 'nota-ref', title: 'Ir para o versículo', onclick: function () {
+        if (!telaGrande.matches) alternarNotas(false);
+        irParaVersiculo(v);
+      } }, [info.ref])
+    ]);
+    if (!editando) {
+      cab.appendChild(el('button', { type: 'button', class: 'nota-btn', 'aria-label': 'Editar nota', html: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
+        onclick: function () { notaEditando = { k: k, vs: n.vs }; desenharNotas(); focar(k); } }));
+      cab.appendChild(el('button', { type: 'button', class: 'nota-btn', 'aria-label': 'Excluir nota', html: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+        onclick: function () { confirmarExclusao(card, k); } }));
+    }
+    card.appendChild(cab);
+    var titulo = n.titulo != null ? n.titulo : info.texto; // notas antigas não têm título
+    if (editando) {
+      var campoTitulo = el('textarea', { class: 'nota-campo-titulo', rows: 2, placeholder: 'Título', 'aria-label': 'Título da nota' });
+      campoTitulo.value = titulo;
+      campoTitulo.rows = Math.max(2, Math.min(6, Math.ceil(titulo.length / 38)));
+      card.appendChild(campoTitulo);
+      var ta = el('textarea', { class: 'nota-campo', rows: 4, placeholder: 'Descrição…', 'aria-label': 'Descrição da nota' });
+      ta.value = n.texto || '';
+      card.appendChild(ta);
+      card.appendChild(el('div', { class: 'nota-acoes' }, [
+        el('button', { type: 'button', class: 'btn sec', onclick: function () { notaEditando = null; desenharNotas(); } }, ['Cancelar']),
+        el('button', { type: 'button', class: 'btn', onclick: function () {
+          var t = ta.value.trim(), tt = campoTitulo.value.trim();
+          notaEditando = null;
+          marcas.notas[k] = { vs: n.vs, titulo: tt || info.texto, texto: t, ts: Date.now() };
+          gravarMarcas();
+          avisar('Nota salva');
+        } }, ['Salvar'])
+      ]));
+    } else {
+      card.appendChild(el('p', { class: 'nota-titulo' }, [titulo]));
+      if (n.texto) card.appendChild(el('p', { class: 'nota-texto' }, [n.texto]));
+    }
+    return card;
+  }
+  function focar(k) {
+    var ta = $notas.querySelector('[data-k="' + k + '"] textarea');
+    if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  }
+  function confirmarExclusao(card, k) {
+    if (card.querySelector('.nota-confirma')) return;
+    card.appendChild(el('div', { class: 'nota-confirma' }, [
+      el('span', null, ['Excluir esta nota?']),
+      el('button', { type: 'button', class: 'btn sec', onclick: function () { this.parentNode.remove(); } }, ['Cancelar']),
+      el('button', { type: 'button', class: 'btn perigo', onclick: function () {
+        delete marcas.notas[k]; gravarMarcas(); avisar('Nota excluída');
+      } }, ['Excluir'])
+    ]));
   }
 
   function irParaVersiculo(v) {
@@ -458,7 +631,15 @@
       var k = pre + s.dataset.v;
       if (marcas.cores[k]) s.dataset.cor = marcas.cores[k]; else delete s.dataset.cor;
       s.classList.toggle('fav', !!marcas.favs[k]);
+      var ico = s.querySelector('.nota-ico');
+      if (marcas.notas[k] && !ico) {
+        s.appendChild(el('button', {
+          type: 'button', class: 'nota-ico', 'aria-label': 'Ver nota', html: svg('<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 12h8M8 16h5"/>'),
+          onclick: function (e) { e.stopPropagation(); abrirNotas(k); }
+        }));
+      } else if (!marcas.notas[k] && ico) ico.remove();
     });
+    if (capAtual) desenharNotas();
   }
 
   function navCap(l, c, rodape) {
@@ -835,24 +1016,27 @@
   // ================= meus versículos =================
   function telaMarcados(aba) {
     var itens = [];
-    var fonte = aba === 'destaques' ? marcas.cores : marcas.favs;
+    var fonte = aba === 'destaques' ? marcas.cores : aba === 'notas' ? marcas.notas : marcas.favs;
     Object.keys(fonte).forEach(function (k) {
       var p = k.split('.');
       var l = livroPorId(p[0]);
       if (l) itens.push({ k: k, l: l, c: +p[1], v: +p[2], val: fonte[k], ordem: livros.indexOf(l) });
     });
     if (aba === 'favoritos') itens.sort(function (a, b) { return b.val - a.val; });
+    else if (aba === 'notas') itens.sort(function (a, b) { return b.val.ts - a.val.ts; });
     else itens.sort(function (a, b) { return a.ordem - b.ordem || a.c - b.c || a.v - b.v; });
 
     var abas = el('div', { class: 'seg abas', role: 'tablist' }, [
       el('button', { type: 'button', role: 'tab', 'aria-pressed': String(aba === 'favoritos'), onclick: function () { substituir('#/marcados'); } }, ['Favoritos']),
-      el('button', { type: 'button', role: 'tab', 'aria-pressed': String(aba === 'destaques'), onclick: function () { substituir('#/marcados/destaques'); } }, ['Destacados'])
+      el('button', { type: 'button', role: 'tab', 'aria-pressed': String(aba === 'destaques'), onclick: function () { substituir('#/marcados/destaques'); } }, ['Destacados']),
+      el('button', { type: 'button', role: 'tab', 'aria-pressed': String(aba === 'notas'), onclick: function () { substituir('#/marcados/notas'); } }, ['Notas'])
     ]);
     var lista = el('ol', { class: 'resultados marcados' });
     var pagina = el('div', { class: 'busca' }, [el('h1', null, ['Meus versículos']), abas, lista]);
     if (!itens.length) {
       pagina.appendChild(el('p', { class: 'busca-info' }, [aba === 'destaques'
         ? 'Nenhum versículo destacado. Toque num versículo e escolha uma cor.'
+        : aba === 'notas' ? 'Nenhuma nota. Toque num versículo e depois em “Nota”.'
         : 'Nenhum favorito. Toque num versículo e depois na estrela.']));
     }
     trocar(pagina, 'Meus versículos');
@@ -872,9 +1056,11 @@
         var li = el('li', { 'data-cor': aba === 'destaques' ? it.val : null }, [
           el('a', { href: '#/' + it.l.id + '/' + it.c + '/' + it.v }, [
             el('strong', null, [nomeSat(it.l) + ' ' + it.c + ':' + (textos[it.k] ? numVs(textos[it.k]) : it.v)]),
-            el('span', { class: 'trecho' }, [textos[it.k] ? textos[it.k].t : ''])
+            el('span', { class: 'trecho' }, [aba === 'notas'
+              ? [it.val.titulo || (textos[it.k] ? textos[it.k].t : ''), it.val.texto].filter(Boolean).join(' — ')
+              : (textos[it.k] ? textos[it.k].t : '')])
           ]),
-          el('button', { type: 'button', class: 'remover', 'aria-label': 'Remover', html: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+          aba === 'notas' ? null : el('button', { type: 'button', class: 'remover', 'aria-label': 'Remover', html: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
             onclick: function () { delete fonte[it.k]; gravarMarcas(); li.remove(); } })
         ]);
         lista.appendChild(li);
