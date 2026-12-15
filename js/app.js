@@ -576,7 +576,7 @@
     if (editando) {
       var campoTitulo = el('textarea', { class: 'nota-campo-titulo', rows: 2, placeholder: 'Título', 'aria-label': 'Título da nota' });
       campoTitulo.value = titulo;
-      campoTitulo.rows = Math.max(2, Math.min(6, Math.ceil(titulo.length / 38)));
+      campoTitulo.rows = Math.max(1, Math.min(3, Math.ceil(titulo.length / 40)));
       card.appendChild(campoTitulo);
       var editor = el('div', { class: 'nota-editor', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true',
         'aria-label': 'Descrição da nota', 'data-placeholder': 'Descrição…' });

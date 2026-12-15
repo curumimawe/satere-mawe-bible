@@ -239,8 +239,8 @@ body.com-banner { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
 }
 .nota-campo-titulo {
-  width: 100%; resize: vertical; border: 1px solid var(--linha); border-radius: 8px; padding: 8px 10px; margin: 4px 0 8px;
-  background: var(--bg); color: var(--texto); font: inherit; font-weight: 700; font-size: 15px; line-height: 1.4;
+  width: 100%; resize: vertical; border: 1px solid var(--linha); border-radius: 8px; padding: 5px 8px; margin: 2px 0 8px;
+  background: var(--bg); color: var(--texto); font: inherit; font-weight: 700; font-size: 14px; line-height: 1.35;
 }
 .nota-campo-titulo:focus { outline: 2px solid var(--pri); outline-offset: 0; }
 .nota-texto, .nota-editor { margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
