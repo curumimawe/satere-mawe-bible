@@ -247,6 +247,17 @@
   $config.addEventListener('click', function () { ir('#/config'); });
   var $busca = document.getElementById('btn-busca');
   $busca.addEventListener('click', function () { ir('#/busca'); });
+  // barra inferior: "Bíblia" volta para a tela inicial; as outras abrem sua tela
+  document.getElementById('barra').addEventListener('click', function (e) {
+    var a = e.target.closest('a');
+    if (!a) return;
+    e.preventDefault();
+    if (a.dataset.aba === 'biblia') return irInicio();
+    var destino = a.getAttribute('href');
+    if (rotaAtual && rotaAtual.hash.indexOf(destino) === 0) return;
+    // trocar entre abas não empilha histórico
+    if (rotaAtual && VOLTA_HISTORICO[rotaAtual.tipo]) substituir(destino); else ir(destino);
+  });
 
   function mostrar() {
     var rota = rotaDe(location.hash);
@@ -258,6 +269,11 @@
     $inicio.hidden = rota.tipo === 'inicio' || rota.tipo === 'livro';
     $config.hidden = rota.tipo === 'config';
     $busca.hidden = rota.tipo === 'busca';
+    document.body.dataset.rota = rota.tipo;
+    var aba = { busca: 'busca', marcados: 'marcados', config: 'config' }[rota.tipo] || 'biblia';
+    document.querySelectorAll('#barra a').forEach(function (a) {
+      if (a.dataset.aba === aba) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
     $titulo.classList.remove('clicavel');
     $titulo.onclick = null;
     fecharPular();
