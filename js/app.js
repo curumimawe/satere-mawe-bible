@@ -315,15 +315,6 @@
         el('span', { html: svg(SETA_D) })
       ]));
     }
-    var nf = Object.keys(marcas.favs).length, nd = Object.keys(marcas.cores).length;
-    frag.appendChild(el('a', { class: 'continuar sec', href: '#/marcados' }, [
-      el('span', { class: 'ico', html: svg(ACOES_VERSICULO[2].icone) }),
-      el('span', null, [el('strong', null, ['Meus versículos']),
-        el('small', null, [nf || nd ? nf + ' favorito' + (nf === 1 ? '' : 's') + ' · ' + nd + ' destacado' + (nd === 1 ? '' : 's') : 'Favoritos e destaques aparecem aqui'])]),
-      el('span', { html: svg(SETA_D) })
-    ]));
-    var banner = bannerInstalar();
-    if (banner) frag.appendChild(banner);
 
     var wrap = el('div', { class: 'testamentos' });
     ['AT', 'NT'].forEach(function (t) {
@@ -912,30 +903,33 @@
     });
   }
 
-  function bannerInstalar() {
-    if (ehStandalone() || lerLocal('smb-banner-fechado')) return null;
+  // aviso de instalar: fixo embaixo (acima da barra de menu), some se o app já está instalado
+  function atualizarBanner() {
+    var b = document.getElementById('instalar');
     var podeIOS = ehIOS();
-    if (!instalarEvento && !podeIOS) return null;
-    var b = el('div', { class: 'instalar' }, [
-      el('p', null, [podeIOS
-        ? 'Para usar sem internet, instale: toque em Compartilhar e depois em “Adicionar à Tela de Início”.'
-        : 'Instale o aplicativo para ler sem internet.']),
-      podeIOS ? null : el('button', { class: 'btn-pri', type: 'button', onclick: pedirInstalacao }, ['Instalar']),
-      el('button', { type: 'button', 'aria-label': 'Fechar aviso', html: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
-        onclick: function () { gravarLocal('smb-banner-fechado', true); b.remove(); } })
-    ]);
-    return b;
+    var mostrarBanner = !ehStandalone() && (instalarEvento || podeIOS);
+    if (!mostrarBanner) { b.hidden = true; document.body.classList.remove('com-banner'); return; }
+    b.replaceChildren.apply(b, [
+      el('img', { src: 'icons/logo-96.png', alt: '', width: 32, height: 32 }),
+      podeIOS
+        ? el('p', { html: 'Instale para ler sem internet: toque em <b>Compartilhar</b> ' + svg('<path d="M12 3v12M8 7l4-4 4 4M5 12v8h14v-8"/>') + ' e depois em <b>Adicionar à Tela de Início</b>.' })
+        : el('p', null, ['Instale o aplicativo para ler sem internet.']),
+      podeIOS ? null : el('button', { class: 'btn', type: 'button', onclick: pedirInstalacao }, ['Instalar'])
+    ].filter(Boolean));
+    b.hidden = false;
+    document.body.classList.add('com-banner');
   }
   function pedirInstalacao() {
     if (!instalarEvento) return;
     instalarEvento.prompt();
-    instalarEvento.userChoice.finally(function () { instalarEvento = null; mostrar(); });
+    instalarEvento.userChoice.finally(function () { instalarEvento = null; atualizarBanner(); mostrar(); });
   }
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault(); instalarEvento = e;
-    if (rotaAtual && (rotaAtual.tipo === 'inicio' || rotaAtual.tipo === 'config')) mostrar();
+    atualizarBanner();
+    if (rotaAtual && rotaAtual.tipo === 'config') mostrar();
   });
-  window.addEventListener('appinstalled', function () { instalarEvento = null; avisar('Aplicativo instalado'); });
+  window.addEventListener('appinstalled', function () { instalarEvento = null; atualizarBanner(); avisar('Aplicativo instalado'); });
 
   // manter a tela ligada (Wake Lock)
   function prenderTela() {
@@ -964,6 +958,7 @@
 
   // ================= início =================
   aplicarConfig();
+  atualizarBanner();
   carregarLivros().then(function () {
     var h = rotaDe(location.hash).hash;
     if (pilha[pilha.length - 1] !== h) { pilha = [h]; gravarPilha(); }
