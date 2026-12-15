@@ -22,7 +22,45 @@
           fecharPainel();
         }, function () { avisar('Não foi possível copiar'); });
       }
+    },
+    {
+      id: 'compartilhar',
+      rotulo: 'Enviar',
+      icone: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+      executar: function (sel) {
+        var txt = textoParaCopiar(Object.assign({}, sel), true);
+        if (navigator.share) {
+          navigator.share({ text: txt }).then(fecharPainel, function () {});
+        } else {
+          window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank', 'noopener');
+          fecharPainel();
+        }
+      }
+    },
+    {
+      id: 'favoritar',
+      rotulo: 'Favoritar',
+      icone: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/>',
+      ativo: function (sel) { return sel.versiculos.every(function (x) { return marcas.favs[chaveVs(sel.livro.id, sel.capitulo, x.v)]; }); },
+      executar: function (sel) {
+        var tirar = this.ativo(sel);
+        sel.versiculos.forEach(function (x) {
+          var k = chaveVs(sel.livro.id, sel.capitulo, x.v);
+          if (tirar) delete marcas.favs[k]; else marcas.favs[k] = Date.now();
+        });
+        gravarMarcas();
+        avisar(tirar ? 'Removido dos favoritos' : 'Adicionado aos favoritos');
+        fecharPainel();
+      }
     }
+  ];
+
+  // Cores de destaque (a primeira linha do balão)
+  var CORES = [
+    { id: 'amarelo', nome: 'Amarelo' },
+    { id: 'verde', nome: 'Verde' },
+    { id: 'azul', nome: 'Azul' },
+    { id: 'rosa', nome: 'Rosa' }
   ];
 
   var PADRAO = {
@@ -50,6 +88,10 @@
   var selecao = null;         // versículos selecionados na leitura
   var instalarEvento = null;  // beforeinstallprompt (Android/Chrome)
   var wakeLock = null;
+  // destaques e favoritos, salvos só no aparelho
+  var marcas = Object.assign({ cores: {}, favs: {} }, lerLocal('smb-marcas') || {});
+  function chaveVs(id, c, v) { return id + '.' + c + '.' + v; }
+  function gravarMarcas() { gravarLocal('smb-marcas', marcas); aplicarMarcas(); }
 
   // ================= utilidades =================
   function el(tag, attrs, filhos) {
@@ -149,14 +191,22 @@
     var p = (hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
     if (!p.length) return { tipo: 'inicio', hash: '#/' };
     if (p[0] === 'config') return { tipo: 'config', hash: '#/config' };
+    if (p[0] === 'marcados') return { tipo: 'marcados', aba: p[1] === 'destaques' ? 'destaques' : 'favoritos', hash: '#/marcados' + (p[1] === 'destaques' ? '/destaques' : '') };
+    if (p[0] === 'busca') {
+      var q = p[1] ? decodeURIComponent(p.slice(1).join('/')) : '';
+      return { tipo: 'busca', q: q, hash: '#/busca' + (q ? '/' + encodeURIComponent(q) : '') };
+    }
     var id = p[0].toUpperCase();
     if (p.length === 1) return { tipo: 'livro', id: id, hash: '#/' + id };
-    return { tipo: 'leitura', id: id, cap: parseInt(p[1], 10) || 1, hash: '#/' + id + '/' + (parseInt(p[1], 10) || 1) };
+    var c = parseInt(p[1], 10) || 1, v = parseInt(p[2], 10) || 0;
+    return { tipo: 'leitura', id: id, cap: c, v: v, hash: '#/' + id + '/' + c + (v ? '/' + v : '') };
   }
   function pai(rota) {
     if (rota.tipo === 'leitura') return '#/' + rota.id;
     return '#/';
   }
+  // telas que voltam para onde a pessoa estava (não para um "pai" fixo)
+  var VOLTA_HISTORICO = { config: 1, busca: 1, marcados: 1 };
   function lerPilha() { try { return JSON.parse(sessionStorage.getItem('smb-pilha')) || []; } catch (e) { return []; } }
   function gravarPilha() { try { sessionStorage.setItem('smb-pilha', JSON.stringify(pilha.slice(-50))); } catch (e) {} }
 
@@ -167,10 +217,13 @@
   }
   function voltar() {
     if (!rotaAtual) return;
-    if (rotaAtual.tipo === 'config') {
+    if (VOLTA_HISTORICO[rotaAtual.tipo]) {
       if (pilha.length > 1) history.back(); else substituir('#/');
       return;
     }
+    // veio da busca ou de "meus versículos": volta para lá
+    var anterior = pilha.length > 1 && rotaDe(pilha[pilha.length - 2]);
+    if (anterior && (anterior.tipo === 'busca' || anterior.tipo === 'marcados')) return history.back();
     var alvo = pai(rotaAtual);
     if (pilha.length > 1 && pilha[pilha.length - 2] === alvo) history.back();
     else substituir(alvo);
@@ -192,31 +245,44 @@
   $voltar.addEventListener('click', voltar);
   $inicio.addEventListener('click', irInicio);
   $config.addEventListener('click', function () { ir('#/config'); });
+  var $busca = document.getElementById('btn-busca');
+  $busca.addEventListener('click', function () { ir('#/busca'); });
 
   function mostrar() {
     var rota = rotaDe(location.hash);
-    var mesmaPagina = rotaAtual && rotaAtual.hash === rota.hash;
+    var mesmaPagina = rotaAtual && rotaAtual.tipo === rota.tipo && rotaAtual.hash.split('/').slice(0, 3).join('/') === rota.hash.split('/').slice(0, 3).join('/');
+    if (rotaAtual && rotaAtual.tipo === 'busca' && rota.tipo === 'busca') { rotaAtual = rota; return; }
     rotaAtual = rota;
     fecharPainel();
     $voltar.hidden = rota.tipo === 'inicio';
     $inicio.hidden = rota.tipo === 'inicio' || rota.tipo === 'livro';
     $config.hidden = rota.tipo === 'config';
+    $busca.hidden = rota.tipo === 'busca';
     $titulo.classList.remove('clicavel');
     $titulo.onclick = null;
+    fecharPular();
     if (!mesmaPagina) window.scrollTo(0, 0);
     liberarTela();
 
     if (rota.tipo === 'inicio') return telaInicio();
     if (rota.tipo === 'config') return telaConfig();
+    if (rota.tipo === 'busca') return telaBusca(rota.q);
+    if (rota.tipo === 'marcados') return telaMarcados(rota.aba);
     var livro = livroPorId(rota.id);
     if (!livro) return substituir('#/');
     if (rota.tipo === 'livro') return telaCapitulos(livro);
     if (rota.cap < 1 || rota.cap > livro.capitulos) return substituir('#/' + livro.id + '/1');
-    return telaLeitura(livro, rota.cap);
+    return telaLeitura(livro, rota.cap, rota.v);
   }
 
-  function trocar(conteudo, titulo) {
+  function trocar(conteudo, titulo, pular) {
     $titulo.textContent = titulo || '';
+    if (pular) {
+      $titulo.appendChild(el('span', { class: 'caret', html: svg('<path d="M7 10l5 5 5-5"/>') }));
+      $titulo.classList.add('clicavel');
+      $titulo.setAttribute('aria-label', titulo + ': ir para outro livro ou capítulo');
+      $titulo.onclick = function () { abrirPular(pular); };
+    } else $titulo.removeAttribute('aria-label');
     document.title = titulo ? titulo + ' · Bíblia Sateré-Mawé' : 'Bíblia Sateré-Mawé';
     $app.replaceChildren(conteudo);
   }
@@ -232,6 +298,13 @@
         el('span', { html: svg(SETA_D) })
       ]));
     }
+    var nf = Object.keys(marcas.favs).length, nd = Object.keys(marcas.cores).length;
+    frag.appendChild(el('a', { class: 'continuar sec', href: '#/marcados' }, [
+      el('span', { class: 'ico', html: svg(ACOES_VERSICULO[2].icone) }),
+      el('span', null, [el('strong', null, ['Meus versículos']),
+        el('small', null, [nf || nd ? nf + ' favorito' + (nf === 1 ? '' : 's') + ' · ' + nd + ' destacado' + (nd === 1 ? '' : 's') : 'Favoritos e destaques aparecem aqui'])]),
+      el('span', { html: svg(SETA_D) })
+    ]));
     var banner = bannerInstalar();
     if (banner) frag.appendChild(banner);
 
@@ -268,11 +341,11 @@
     }
     frag.appendChild(grade);
     if (!l.traduzido) frag.appendChild(el('p', { class: 'nota' }, ['Este livro ainda não tem texto publicado.']));
-    trocar(frag, nomeSat(l));
+    trocar(frag, nomeSat(l), { id: l.id });
   }
 
   // ================= leitura =================
-  function telaLeitura(l, c) {
+  function telaLeitura(l, c, vAlvo) {
     var titulo = nomeSat(l) + ' ' + c;
     gravarLocal('smb-ultimo', { id: l.id, cap: c });
     var wrap = el('article', { class: 'leitura' });
@@ -281,22 +354,41 @@
     var texto = el('div', { class: 'texto', lang: 'mav' }, [el('p', { class: 'carregando' }, ['Carregando…'])]);
     wrap.appendChild(texto);
     wrap.appendChild(navCap(l, c, true));
-    trocar(wrap, titulo);
-    $titulo.classList.add('clicavel');
-    $titulo.onclick = function () { voltar(); };
+    trocar(wrap, titulo, { id: l.id, cap: c });
     ativarArraste(wrap, texto, l, c);
     prenderTela();
 
     carregarLivro(l.id).then(function (dados) {
-      if (rotaAtual.hash !== '#/' + l.id + '/' + c) return;
+      if (rotaAtual.tipo !== 'leitura' || rotaAtual.id !== l.id || rotaAtual.cap !== c) return;
       var cap = null;
       for (var i = 0; i < dados.capitulos.length; i++) if (dados.capitulos[i].numero === c) cap = dados.capitulos[i];
       texto.replaceChildren(cap ? montarCapitulo(cap, l) : el('p', { class: 'vazio' }, ['Este capítulo ainda não tem texto publicado.']));
+      aplicarMarcas();
+      if (vAlvo) irParaVersiculo(vAlvo);
     }, function () {
-      if (rotaAtual.hash !== '#/' + l.id + '/' + c) return;
+      if (rotaAtual.tipo !== 'leitura' || rotaAtual.id !== l.id || rotaAtual.cap !== c) return;
       texto.replaceChildren(el('p', { class: 'vazio' }, [
         l.traduzido ? 'Não foi possível abrir este texto. Verifique a conexão e tente de novo.' : 'Este livro ainda não tem texto publicado.'
       ]));
+    });
+  }
+
+  function irParaVersiculo(v) {
+    var alvos = $app.querySelectorAll('.vs[data-v="' + v + '"]');
+    if (!alvos.length) return;
+    var r = alvos[0].getBoundingClientRect();
+    var topo = document.getElementById('topo').offsetHeight;
+    window.scrollTo(0, Math.max(0, window.scrollY + r.top - topo - 70));
+    alvos.forEach(function (a) { a.classList.remove('piscar'); void a.offsetWidth; a.classList.add('piscar'); });
+  }
+  // pinta destaques e estrelas no capítulo aberto
+  function aplicarMarcas() {
+    if (!rotaAtual || rotaAtual.tipo !== 'leitura') return;
+    var pre = rotaAtual.id + '.' + rotaAtual.cap + '.';
+    $app.querySelectorAll('.vs').forEach(function (s) {
+      var k = pre + s.dataset.v;
+      if (marcas.cores[k]) s.dataset.cor = marcas.cores[k]; else delete s.dataset.cor;
+      s.classList.toggle('fav', !!marcas.favs[k]);
     });
   }
 
@@ -395,12 +487,12 @@
 
   // setas do teclado no computador
   document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { fecharPainel(); fecharPular(); return; }
     if (!rotaAtual || rotaAtual.tipo !== 'leitura' || e.altKey || e.ctrlKey || e.metaKey) return;
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
     var l = livroPorId(rotaAtual.id);
     if (e.key === 'ArrowRight' && rotaAtual.cap < l.capitulos) substituir('#/' + l.id + '/' + (rotaAtual.cap + 1));
     if (e.key === 'ArrowLeft' && rotaAtual.cap > 1) substituir('#/' + l.id + '/' + (rotaAtual.cap - 1));
-    if (e.key === 'Escape') fecharPainel();
   });
 
   // ================= seleção e popup =================
@@ -437,11 +529,11 @@
     }
     return partes.join(',');
   }
-  function textoParaCopiar(sel) {
+  function textoParaCopiar(sel, comRef) {
     var corpo = sel.versiculos.map(function (x, i) {
       return (sel.versiculos.length > 1 && config.numeros ? x.v + ' ' : '') + x.t;
     }).join(' ');
-    return config.copiarRef ? corpo + '\n— ' + sel.referencia : corpo;
+    return config.copiarRef || comRef ? corpo + '\n— ' + sel.referencia : corpo;
   }
 
   // balão pequeno logo acima do versículo tocado
@@ -449,15 +541,42 @@
   function abrirPainel(span, ev) {
     var sel = dadosSelecao();
     $painel.replaceChildren();
+    // linha 1: cores de destaque
+    var corAtual = null, mesma = true;
+    sel.versiculos.forEach(function (x, i) {
+      var c = marcas.cores[chaveVs(sel.livro.id, sel.capitulo, x.v)] || null;
+      if (i === 0) corAtual = c; else if (c !== corAtual) mesma = false;
+    });
+    if (!mesma) corAtual = null;
+    var linhaCores = el('div', { class: 'painel-cores' });
+    CORES.forEach(function (c) {
+      linhaCores.appendChild(el('button', {
+        type: 'button', class: 'cor', 'data-cor': c.id, 'aria-label': 'Destacar em ' + c.nome.toLowerCase(),
+        'aria-pressed': String(corAtual === c.id),
+        onclick: function (e) { e.stopPropagation(); destacar(corAtual === c.id ? null : c.id); }
+      }));
+    });
+    if (corAtual || !mesma) {
+      linhaCores.appendChild(el('button', {
+        type: 'button', class: 'cor tirar', 'aria-label': 'Tirar destaque', html: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+        onclick: function (e) { e.stopPropagation(); destacar(null); }
+      }));
+    }
+    $painel.appendChild(linhaCores);
+    // linha 2: ações
+    var linhaAcoes = el('div', { class: 'painel-acoes' });
     ACOES_VERSICULO.forEach(function (a) {
       if (a.mostrar && !a.mostrar(sel)) return;
+      var ativo = a.ativo && a.ativo(sel);
       var b = el('button', {
-        class: 'acao', type: 'button', 'data-acao': a.id, title: a.rotulo, html: svg(a.icone),
+        class: 'acao' + (ativo ? ' ativo' : ''), type: 'button', 'data-acao': a.id, title: a.rotulo, html: svg(a.icone),
+        'aria-pressed': a.ativo ? String(!!ativo) : null,
         onclick: function (e) { e.stopPropagation(); a.executar(dadosSelecao()); }
       });
       b.appendChild(el('span', null, [a.rotulo]));
-      $painel.appendChild(b);
+      linhaAcoes.appendChild(b);
     });
+    $painel.appendChild(linhaAcoes);
     $painel.hidden = false;
     posicionarPainel(span, ev);
   }
@@ -481,6 +600,15 @@
     $painel.style.left = (left + window.scrollX) + 'px';
     $painel.style.setProperty('--seta-x', Math.max(14, Math.min(w - 14, x - left)) + 'px');
   }
+  function destacar(cor) {
+    var sel = dadosSelecao();
+    sel.versiculos.forEach(function (x) {
+      var k = chaveVs(sel.livro.id, sel.capitulo, x.v);
+      if (cor) marcas.cores[k] = cor; else delete marcas.cores[k];
+    });
+    gravarMarcas();
+    fecharPainel();
+  }
   function limparSelecao() {
     $app.querySelectorAll('.vs.sel').forEach(function (s) { s.classList.remove('sel'); });
     selecao = null;
@@ -495,6 +623,190 @@
     fecharPainel();
   });
   window.addEventListener('resize', function () { if (selecao) fecharPainel(); });
+
+  // ================= pular rápido =================
+  var $pular = null;
+  function fecharPular() { if ($pular) { $pular.remove(); $pular = null; } }
+  function abrirPular(atual) {
+    fecharPular();
+    var corpo = el('div', { class: 'pular-corpo' });
+    var cab = el('div', { class: 'pular-cab' });
+    $pular = el('div', { class: 'pular', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Ir para' }, [
+      el('div', { class: 'pular-fundo', onclick: fecharPular }),
+      el('div', { class: 'pular-caixa' }, [cab, corpo])
+    ]);
+    function fechar() {
+      return el('button', { class: 'topo-btn', type: 'button', 'aria-label': 'Fechar', html: svg('<path d="M6 6l12 12M18 6L6 18"/>'), onclick: fecharPular });
+    }
+    function verLivros() {
+      cab.replaceChildren(el('strong', null, ['Escolha o livro']), fechar());
+      corpo.replaceChildren();
+      ['AT', 'NT'].forEach(function (t) {
+        var grade = el('div', { class: 'grade-livros compacta' });
+        livros.filter(function (l) { return l.testamento === t; }).forEach(function (l) {
+          grade.appendChild(el('button', {
+            type: 'button', class: 'livro' + (l.traduzido ? '' : ' sem-texto') + (l.id === atual.id ? ' atual' : ''),
+            title: nomeLivro(l), onclick: function () { verCaps(l); }
+          }, [abrevLivro(l)]));
+        });
+        corpo.appendChild(el('section', { class: 'testamento ' + t.toLowerCase() }, [el('h2', null, [ROTULO_TESTAMENTO[t]]), grade]));
+      });
+      var a = corpo.querySelector('.atual'); if (a) a.focus();
+    }
+    function verCaps(l) {
+      cab.replaceChildren(
+        el('button', { class: 'topo-btn', type: 'button', 'aria-label': 'Voltar aos livros', html: svg(SETA_E), onclick: verLivros }),
+        el('strong', null, [nomeLivro(l)]), fechar());
+      var grade = el('div', { class: 'grade-caps' });
+      for (var c = 1; c <= l.capitulos; c++) (function (c) {
+        grade.appendChild(el('button', {
+          type: 'button', class: 'cap' + (l.id === atual.id && c === atual.cap ? ' atual' : ''),
+          onclick: function () { fecharPular(); ir('#/' + l.id + '/' + c); }
+        }, [c]));
+      })(c);
+      corpo.replaceChildren(grade);
+      corpo.scrollTop = 0;
+    }
+    document.body.appendChild($pular);
+    if (atual.cap) verCaps(livroPorId(atual.id)); else verLivros();
+  }
+
+  // ================= busca =================
+  // normaliza letra por letra (sem acento, minúscula), guardando a posição original
+  function normalizarComMapa(txt) {
+    var out = '', mapa = [];
+    for (var i = 0; i < txt.length; i++) {
+      var n = txt[i].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      for (var j = 0; j < n.length; j++) { out += n[j]; mapa.push(i); }
+    }
+    return { txt: out, mapa: mapa };
+  }
+  function normalizar(t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+
+  function telaBusca(q) {
+    var input = el('input', {
+      type: 'search', class: 'busca-campo', placeholder: 'Buscar palavra…', 'aria-label': 'Buscar palavra',
+      autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search'
+    });
+    input.value = q || '';
+    var info = el('p', { class: 'busca-info' });
+    var lista = el('ol', { class: 'resultados' });
+    var pagina = el('div', { class: 'busca' }, [el('form', { class: 'busca-form', onsubmit: function (e) { e.preventDefault(); input.blur(); } }, [
+      el('span', { html: svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>') }), input
+    ]), info, lista]);
+    trocar(pagina, 'Buscar');
+    var t;
+    input.addEventListener('input', function () {
+      clearTimeout(t);
+      t = setTimeout(function () {
+        var v = input.value.trim();
+        var h = '#/busca' + (v ? '/' + encodeURIComponent(v) : '');
+        if (location.hash !== h) substituir(h);
+        buscar(v, info, lista);
+      }, 220);
+    });
+    if (q) buscar(q, info, lista); else { info.textContent = 'Digite uma ou mais palavras. A busca funciona sem internet.'; setTimeout(function () { input.focus(); }, 50); }
+  }
+
+  var buscaId = 0;
+  function buscar(q, info, lista) {
+    var id = ++buscaId;
+    var termos = normalizar(q).split(/\s+/).filter(function (x) { return x.length >= 2; });
+    lista.replaceChildren();
+    if (!termos.length) { info.textContent = q ? 'Digite pelo menos 2 letras.' : 'Digite uma ou mais palavras. A busca funciona sem internet.'; return; }
+    info.textContent = 'Buscando…';
+    var comTexto = livros.filter(function (l) { return l.traduzido; });
+    Promise.all(comTexto.map(function (l) { return carregarLivro(l.id).catch(function () { return null; }); })).then(function (todos) {
+      if (id !== buscaId) return;
+      var LIMITE = 300, total = 0, frag = document.createDocumentFragment();
+      todos.forEach(function (dados, i) {
+        if (!dados) return;
+        var l = comTexto[i];
+        dados.capitulos.forEach(function (cap) {
+          cap.secoes.forEach(function (s) { s.paragrafos.forEach(function (p) { p.forEach(function (x) {
+            var n = normalizarComMapa(x.t);
+            if (!termos.every(function (tm) { return n.txt.indexOf(tm) >= 0; })) return;
+            total++;
+            if (total > LIMITE) return;
+            frag.appendChild(el('li', null, [el('a', { href: '#/' + l.id + '/' + cap.numero + '/' + x.v }, [
+              el('strong', null, [nomeSat(l) + ' ' + cap.numero + ':' + x.v]),
+              el('span', { class: 'trecho' }, marcarTermos(x.t, n, termos))
+            ])]));
+          }); }); });
+        });
+      });
+      lista.appendChild(frag);
+      info.textContent = total === 0 ? 'Nenhum versículo encontrado.'
+        : (total === 1 ? '1 versículo' : total + ' versículos') + (total > LIMITE ? ' (mostrando os primeiros ' + LIMITE + ')' : '');
+    });
+  }
+  function marcarTermos(orig, n, termos) {
+    var marcas = [];
+    termos.forEach(function (tm) {
+      var i = -1;
+      while ((i = n.txt.indexOf(tm, i + 1)) >= 0) marcas.push([n.mapa[i], n.mapa[i + tm.length - 1] + 1]);
+    });
+    marcas.sort(function (a, b) { return a[0] - b[0]; });
+    var partes = [], pos = 0;
+    marcas.forEach(function (m) {
+      if (m[0] < pos) return;
+      if (m[0] > pos) partes.push(orig.slice(pos, m[0]));
+      partes.push(el('mark', null, [orig.slice(m[0], m[1])]));
+      pos = m[1];
+    });
+    partes.push(orig.slice(pos));
+    return partes;
+  }
+
+  // ================= meus versículos =================
+  function telaMarcados(aba) {
+    var itens = [];
+    var fonte = aba === 'destaques' ? marcas.cores : marcas.favs;
+    Object.keys(fonte).forEach(function (k) {
+      var p = k.split('.');
+      var l = livroPorId(p[0]);
+      if (l) itens.push({ k: k, l: l, c: +p[1], v: +p[2], val: fonte[k], ordem: livros.indexOf(l) });
+    });
+    if (aba === 'favoritos') itens.sort(function (a, b) { return b.val - a.val; });
+    else itens.sort(function (a, b) { return a.ordem - b.ordem || a.c - b.c || a.v - b.v; });
+
+    var abas = el('div', { class: 'seg abas', role: 'tablist' }, [
+      el('button', { type: 'button', role: 'tab', 'aria-pressed': String(aba === 'favoritos'), onclick: function () { substituir('#/marcados'); } }, ['Favoritos']),
+      el('button', { type: 'button', role: 'tab', 'aria-pressed': String(aba === 'destaques'), onclick: function () { substituir('#/marcados/destaques'); } }, ['Destacados'])
+    ]);
+    var lista = el('ol', { class: 'resultados marcados' });
+    var pagina = el('div', { class: 'busca' }, [el('h1', null, ['Meus versículos']), abas, lista]);
+    if (!itens.length) {
+      pagina.appendChild(el('p', { class: 'busca-info' }, [aba === 'destaques'
+        ? 'Nenhum versículo destacado. Toque num versículo e escolha uma cor.'
+        : 'Nenhum favorito. Toque num versículo e depois na estrela.']));
+    }
+    trocar(pagina, 'Meus versículos');
+    var porLivro = {};
+    itens.forEach(function (it) { (porLivro[it.l.id] = porLivro[it.l.id] || []).push(it); });
+    Promise.all(Object.keys(porLivro).map(function (id) {
+      return carregarLivro(id).then(function (d) { return [id, d]; }, function () { return [id, null]; });
+    })).then(function (res) {
+      var textos = {};
+      res.forEach(function (r) {
+        if (!r[1]) return;
+        r[1].capitulos.forEach(function (cap) { cap.secoes.forEach(function (s) { s.paragrafos.forEach(function (p) { p.forEach(function (x) {
+          textos[r[0] + '.' + cap.numero + '.' + x.v] = x.t;
+        }); }); }); });
+      });
+      itens.forEach(function (it) {
+        var li = el('li', { 'data-cor': aba === 'destaques' ? it.val : null }, [
+          el('a', { href: '#/' + it.l.id + '/' + it.c + '/' + it.v }, [
+            el('strong', null, [nomeSat(it.l) + ' ' + it.c + ':' + it.v]),
+            el('span', { class: 'trecho' }, [textos[it.k] || ''])
+          ]),
+          el('button', { type: 'button', class: 'remover', 'aria-label': 'Remover', html: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+            onclick: function () { delete fonte[it.k]; gravarMarcas(); li.remove(); } })
+        ]);
+        lista.appendChild(li);
+      });
+    });
+  }
 
   // ================= configurações =================
   function opcao(rotulo, ajuda, controle) {
