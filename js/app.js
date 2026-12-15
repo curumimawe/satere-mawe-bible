@@ -346,7 +346,7 @@
       if (!alvo) return;
       var sel = window.getSelection && String(window.getSelection());
       if (sel && sel.length > 1) return; // o usuário está selecionando texto
-      alternarVersiculo(alvo, cap, l);
+      alternarVersiculo(alvo, cap, l, e);
     });
     return div;
   }
@@ -404,7 +404,7 @@
   });
 
   // ================= seleção e popup =================
-  function alternarVersiculo(span, cap, l) {
+  function alternarVersiculo(span, cap, l, ev) {
     var v = Number(span.dataset.v);
     if (!selecao || selecao.livro !== l || selecao.capitulo !== cap.numero) {
       limparSelecao();
@@ -415,7 +415,7 @@
     selecao.vs.sort(function (a, b) { return a - b; });
     $app.querySelectorAll('.vs[data-v="' + v + '"]').forEach(function (s) { s.classList.toggle('sel', i < 0); });
     if (!selecao.vs.length) return fecharPainel();
-    abrirPainel();
+    abrirPainel(i < 0 ? span : $app.querySelector('.vs.sel[data-v="' + selecao.vs[selecao.vs.length - 1] + '"]'), ev);
   }
 
   function dadosSelecao() {
@@ -444,30 +444,57 @@
     return config.copiarRef ? corpo + '\n— ' + sel.referencia : corpo;
   }
 
-  function abrirPainel() {
+  // balão pequeno logo acima do versículo tocado
+  var $painel = document.getElementById('painel');
+  function abrirPainel(span, ev) {
     var sel = dadosSelecao();
-    document.getElementById('painel-ref').textContent = sel.referencia;
-    var acoes = document.getElementById('painel-acoes');
-    acoes.replaceChildren();
+    $painel.replaceChildren();
     ACOES_VERSICULO.forEach(function (a) {
       if (a.mostrar && !a.mostrar(sel)) return;
-      acoes.appendChild(el('button', {
-        class: 'acao', type: 'button', 'data-acao': a.id, html: svg(a.icone) + '<span></span>',
-        onclick: function () { a.executar(dadosSelecao()); }
-      }));
-      acoes.lastChild.querySelector('span').textContent = a.rotulo;
+      var b = el('button', {
+        class: 'acao', type: 'button', 'data-acao': a.id, title: a.rotulo, html: svg(a.icone),
+        onclick: function (e) { e.stopPropagation(); a.executar(dadosSelecao()); }
+      });
+      b.appendChild(el('span', null, [a.rotulo]));
+      $painel.appendChild(b);
     });
-    document.getElementById('painel').hidden = false;
+    $painel.hidden = false;
+    posicionarPainel(span, ev);
+  }
+  function posicionarPainel(span, ev) {
+    if (!span) return;
+    // escolhe a linha do versículo onde o dedo tocou (um versículo pode ter várias linhas)
+    var linhas = Array.prototype.slice.call(span.getClientRects());
+    var r = linhas[0];
+    if (ev && ev.clientY != null) {
+      linhas.forEach(function (q) { if (ev.clientY >= q.top - 2 && ev.clientY <= q.bottom + 2) r = q; });
+    }
+    if (!r) return;
+    var x = ev && ev.clientX != null && ev.clientX >= r.left && ev.clientX <= r.right ? ev.clientX : r.left + r.width / 2;
+    var w = $painel.offsetWidth, h = $painel.offsetHeight, m = 8;
+    var topoLivre = document.getElementById('topo').getBoundingClientRect().bottom + m;
+    var embaixo = r.top - h - 10 < topoLivre;
+    var top = embaixo ? r.bottom + 10 : r.top - h - 10;
+    var left = Math.max(m, Math.min(window.innerWidth - w - m, x - w / 2));
+    $painel.classList.toggle('embaixo', embaixo);
+    $painel.style.top = (top + window.scrollY) + 'px';
+    $painel.style.left = (left + window.scrollX) + 'px';
+    $painel.style.setProperty('--seta-x', Math.max(14, Math.min(w - 14, x - left)) + 'px');
   }
   function limparSelecao() {
     $app.querySelectorAll('.vs.sel').forEach(function (s) { s.classList.remove('sel'); });
     selecao = null;
   }
   function fecharPainel() {
-    document.getElementById('painel').hidden = true;
+    $painel.hidden = true;
     limparSelecao();
   }
-  document.getElementById('painel-fechar').addEventListener('click', fecharPainel);
+  // tocar fora do texto fecha o balão
+  document.addEventListener('click', function (e) {
+    if (!selecao || $painel.contains(e.target) || e.target.closest('.vs')) return;
+    fecharPainel();
+  });
+  window.addEventListener('resize', function () { if (selecao) fecharPainel(); });
 
   // ================= configurações =================
   function opcao(rotulo, ajuda, controle) {
