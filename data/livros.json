@@ -1,68 +1,398 @@
 [
-  {"id": "GEN", "nome": "Ienesi", "nome_pt": "Gênesis", "abrev": null, "abrev_pt": "Gn", "testamento": "AT", "capitulos": 50, "traduzido": true},
-  {"id": "EXO", "nome": "[Êxodo]", "nome_pt": "Êxodo", "abrev": null, "abrev_pt": "Êx", "testamento": "AT", "capitulos": 40},
-  {"id": "LEV", "nome": "[Levítico]", "nome_pt": "Levítico", "abrev": null, "abrev_pt": "Lv", "testamento": "AT", "capitulos": 27},
-  {"id": "NUM", "nome": "[Números]", "nome_pt": "Números", "abrev": null, "abrev_pt": "Nm", "testamento": "AT", "capitulos": 36},
-  {"id": "DEU", "nome": "[Deuteronômio]", "nome_pt": "Deuteronômio", "abrev": null, "abrev_pt": "Dt", "testamento": "AT", "capitulos": 34},
-  {"id": "JOS", "nome": "[Josué]", "nome_pt": "Josué", "abrev": null, "abrev_pt": "Js", "testamento": "AT", "capitulos": 24},
-  {"id": "JDG", "nome": "[Juízes]", "nome_pt": "Juízes", "abrev": null, "abrev_pt": "Jz", "testamento": "AT", "capitulos": 21},
-  {"id": "RUT", "nome": "[Rute]", "nome_pt": "Rute", "abrev": null, "abrev_pt": "Rt", "testamento": "AT", "capitulos": 4},
-  {"id": "1SA", "nome": "[1 Samuel]", "nome_pt": "1 Samuel", "abrev": null, "abrev_pt": "1Sm", "testamento": "AT", "capitulos": 31},
-  {"id": "2SA", "nome": "[2 Samuel]", "nome_pt": "2 Samuel", "abrev": null, "abrev_pt": "2Sm", "testamento": "AT", "capitulos": 24},
-  {"id": "1KI", "nome": "[1 Reis]", "nome_pt": "1 Reis", "abrev": null, "abrev_pt": "1Rs", "testamento": "AT", "capitulos": 22},
-  {"id": "2KI", "nome": "[2 Reis]", "nome_pt": "2 Reis", "abrev": null, "abrev_pt": "2Rs", "testamento": "AT", "capitulos": 25},
-  {"id": "1CH", "nome": "[1 Crônicas]", "nome_pt": "1 Crônicas", "abrev": null, "abrev_pt": "1Cr", "testamento": "AT", "capitulos": 29},
-  {"id": "2CH", "nome": "[2 Crônicas]", "nome_pt": "2 Crônicas", "abrev": null, "abrev_pt": "2Cr", "testamento": "AT", "capitulos": 36},
-  {"id": "EZR", "nome": "[Esdras]", "nome_pt": "Esdras", "abrev": null, "abrev_pt": "Ed", "testamento": "AT", "capitulos": 10},
-  {"id": "NEH", "nome": "[Neemias]", "nome_pt": "Neemias", "abrev": null, "abrev_pt": "Ne", "testamento": "AT", "capitulos": 13},
-  {"id": "EST", "nome": "[Ester]", "nome_pt": "Ester", "abrev": null, "abrev_pt": "Et", "testamento": "AT", "capitulos": 10},
-  {"id": "JOB", "nome": "[Jó]", "nome_pt": "Jó", "abrev": null, "abrev_pt": "Jó", "testamento": "AT", "capitulos": 42},
-  {"id": "PSA", "nome": "[Salmos]", "nome_pt": "Salmos", "abrev": null, "abrev_pt": "Sl", "testamento": "AT", "capitulos": 150},
-  {"id": "PRO", "nome": "[Provérbios]", "nome_pt": "Provérbios", "abrev": null, "abrev_pt": "Pv", "testamento": "AT", "capitulos": 31},
-  {"id": "ECC", "nome": "[Eclesiastes]", "nome_pt": "Eclesiastes", "abrev": null, "abrev_pt": "Ec", "testamento": "AT", "capitulos": 12},
-  {"id": "SNG", "nome": "[Cântico dos Cânticos]", "nome_pt": "Cântico dos Cânticos", "abrev": null, "abrev_pt": "Ct", "testamento": "AT", "capitulos": 8},
-  {"id": "ISA", "nome": "[Isaías]", "nome_pt": "Isaías", "abrev": null, "abrev_pt": "Is", "testamento": "AT", "capitulos": 66},
-  {"id": "JER", "nome": "[Jeremias]", "nome_pt": "Jeremias", "abrev": null, "abrev_pt": "Jr", "testamento": "AT", "capitulos": 52},
-  {"id": "LAM", "nome": "[Lamentações]", "nome_pt": "Lamentações", "abrev": null, "abrev_pt": "Lm", "testamento": "AT", "capitulos": 5},
-  {"id": "EZK", "nome": "[Ezequiel]", "nome_pt": "Ezequiel", "abrev": null, "abrev_pt": "Ez", "testamento": "AT", "capitulos": 48},
-  {"id": "DAN", "nome": "[Daniel]", "nome_pt": "Daniel", "abrev": null, "abrev_pt": "Dn", "testamento": "AT", "capitulos": 12},
-  {"id": "HOS", "nome": "[Oseias]", "nome_pt": "Oseias", "abrev": null, "abrev_pt": "Os", "testamento": "AT", "capitulos": 14},
-  {"id": "JOL", "nome": "[Joel]", "nome_pt": "Joel", "abrev": null, "abrev_pt": "Jl", "testamento": "AT", "capitulos": 3},
-  {"id": "AMO", "nome": "[Amós]", "nome_pt": "Amós", "abrev": null, "abrev_pt": "Am", "testamento": "AT", "capitulos": 9},
-  {"id": "OBA", "nome": "[Obadias]", "nome_pt": "Obadias", "abrev": null, "abrev_pt": "Ob", "testamento": "AT", "capitulos": 1},
-  {"id": "JON", "nome": "[Jonas]", "nome_pt": "Jonas", "abrev": null, "abrev_pt": "Jn", "testamento": "AT", "capitulos": 4},
-  {"id": "MIC", "nome": "[Miqueias]", "nome_pt": "Miqueias", "abrev": null, "abrev_pt": "Mq", "testamento": "AT", "capitulos": 7},
-  {"id": "NAM", "nome": "[Naum]", "nome_pt": "Naum", "abrev": null, "abrev_pt": "Na", "testamento": "AT", "capitulos": 3},
-  {"id": "HAB", "nome": "[Habacuque]", "nome_pt": "Habacuque", "abrev": null, "abrev_pt": "Hc", "testamento": "AT", "capitulos": 3},
-  {"id": "ZEP", "nome": "[Sofonias]", "nome_pt": "Sofonias", "abrev": null, "abrev_pt": "Sf", "testamento": "AT", "capitulos": 3},
-  {"id": "HAG", "nome": "[Ageu]", "nome_pt": "Ageu", "abrev": null, "abrev_pt": "Ag", "testamento": "AT", "capitulos": 2},
-  {"id": "ZEC", "nome": "[Zacarias]", "nome_pt": "Zacarias", "abrev": null, "abrev_pt": "Zc", "testamento": "AT", "capitulos": 14},
-  {"id": "MAL", "nome": "[Malaquias]", "nome_pt": "Malaquias", "abrev": null, "abrev_pt": "Ml", "testamento": "AT", "capitulos": 4},
-  {"id": "MAT", "nome": "[Mateus]", "nome_pt": "Mateus", "abrev": null, "abrev_pt": "Mt", "testamento": "NT", "capitulos": 28},
-  {"id": "MRK", "nome": "[Marcos]", "nome_pt": "Marcos", "abrev": null, "abrev_pt": "Mc", "testamento": "NT", "capitulos": 16},
-  {"id": "LUK", "nome": "[Lucas]", "nome_pt": "Lucas", "abrev": null, "abrev_pt": "Lc", "testamento": "NT", "capitulos": 24},
-  {"id": "JHN", "nome": "[João]", "nome_pt": "João", "abrev": null, "abrev_pt": "Jo", "testamento": "NT", "capitulos": 21},
-  {"id": "ACT", "nome": "[Atos]", "nome_pt": "Atos", "abrev": null, "abrev_pt": "At", "testamento": "NT", "capitulos": 28},
-  {"id": "ROM", "nome": "[Romanos]", "nome_pt": "Romanos", "abrev": null, "abrev_pt": "Rm", "testamento": "NT", "capitulos": 16},
-  {"id": "1CO", "nome": "[1 Coríntios]", "nome_pt": "1 Coríntios", "abrev": null, "abrev_pt": "1Co", "testamento": "NT", "capitulos": 16},
-  {"id": "2CO", "nome": "[2 Coríntios]", "nome_pt": "2 Coríntios", "abrev": null, "abrev_pt": "2Co", "testamento": "NT", "capitulos": 13},
-  {"id": "GAL", "nome": "[Gálatas]", "nome_pt": "Gálatas", "abrev": null, "abrev_pt": "Gl", "testamento": "NT", "capitulos": 6},
-  {"id": "EPH", "nome": "[Efésios]", "nome_pt": "Efésios", "abrev": null, "abrev_pt": "Ef", "testamento": "NT", "capitulos": 6},
-  {"id": "PHP", "nome": "[Filipenses]", "nome_pt": "Filipenses", "abrev": null, "abrev_pt": "Fp", "testamento": "NT", "capitulos": 4},
-  {"id": "COL", "nome": "[Colossenses]", "nome_pt": "Colossenses", "abrev": null, "abrev_pt": "Cl", "testamento": "NT", "capitulos": 4},
-  {"id": "1TH", "nome": "[1 Tessalonicenses]", "nome_pt": "1 Tessalonicenses", "abrev": null, "abrev_pt": "1Ts", "testamento": "NT", "capitulos": 5},
-  {"id": "2TH", "nome": "[2 Tessalonicenses]", "nome_pt": "2 Tessalonicenses", "abrev": null, "abrev_pt": "2Ts", "testamento": "NT", "capitulos": 3},
-  {"id": "1TI", "nome": "[1 Timóteo]", "nome_pt": "1 Timóteo", "abrev": null, "abrev_pt": "1Tm", "testamento": "NT", "capitulos": 6},
-  {"id": "2TI", "nome": "[2 Timóteo]", "nome_pt": "2 Timóteo", "abrev": null, "abrev_pt": "2Tm", "testamento": "NT", "capitulos": 4},
-  {"id": "TIT", "nome": "[Tito]", "nome_pt": "Tito", "abrev": null, "abrev_pt": "Tt", "testamento": "NT", "capitulos": 3},
-  {"id": "PHM", "nome": "[Filemom]", "nome_pt": "Filemom", "abrev": null, "abrev_pt": "Fm", "testamento": "NT", "capitulos": 1},
-  {"id": "HEB", "nome": "[Hebreus]", "nome_pt": "Hebreus", "abrev": null, "abrev_pt": "Hb", "testamento": "NT", "capitulos": 13},
-  {"id": "JAS", "nome": "[Tiago]", "nome_pt": "Tiago", "abrev": null, "abrev_pt": "Tg", "testamento": "NT", "capitulos": 5},
-  {"id": "1PE", "nome": "[1 Pedro]", "nome_pt": "1 Pedro", "abrev": null, "abrev_pt": "1Pe", "testamento": "NT", "capitulos": 5},
-  {"id": "2PE", "nome": "[2 Pedro]", "nome_pt": "2 Pedro", "abrev": null, "abrev_pt": "2Pe", "testamento": "NT", "capitulos": 3},
-  {"id": "1JN", "nome": "[1 João]", "nome_pt": "1 João", "abrev": null, "abrev_pt": "1Jo", "testamento": "NT", "capitulos": 5},
-  {"id": "2JN", "nome": "[2 João]", "nome_pt": "2 João", "abrev": null, "abrev_pt": "2Jo", "testamento": "NT", "capitulos": 1},
-  {"id": "3JN", "nome": "[3 João]", "nome_pt": "3 João", "abrev": null, "abrev_pt": "3Jo", "testamento": "NT", "capitulos": 1},
-  {"id": "JUD", "nome": "[Judas]", "nome_pt": "Judas", "abrev": null, "abrev_pt": "Jd", "testamento": "NT", "capitulos": 1},
-  {"id": "REV", "nome": "[Apocalipse]", "nome_pt": "Apocalipse", "abrev": null, "abrev_pt": "Ap", "testamento": "NT", "capitulos": 22}
+  {
+    "id": "GEN",
+    "nome": "Ienesi",
+    "nome_pt": "Gênesis",
+    "capitulos": 50
+  },
+  {
+    "id": "EXO",
+    "nome": "Esutu",
+    "nome_pt": "Êxodo",
+    "capitulos": 40
+  },
+  {
+    "id": "LEV",
+    "nome": "Irewitiku",
+    "nome_pt": "Levítico",
+    "capitulos": 27
+  },
+  {
+    "id": "NUM",
+    "nome": "Numeru",
+    "nome_pt": "Números",
+    "capitulos": 36
+  },
+  {
+    "id": "DEU",
+    "nome": "Teturonami",
+    "nome_pt": "Deuteronômio",
+    "capitulos": 34
+  },
+  {
+    "id": "JOS",
+    "nome": "Iusue",
+    "nome_pt": "Josué",
+    "capitulos": 24
+  },
+  {
+    "id": "JDG",
+    "nome": "Iuwisi",
+    "nome_pt": "Juízes",
+    "capitulos": 21
+  },
+  {
+    "id": "RUT",
+    "nome": "Iruti",
+    "nome_pt": "Rute",
+    "capitulos": 4
+  },
+  {
+    "id": "1SA",
+    "nome": "Saꞌawyꞌiwuat Samueu",
+    "nome_pt": "1 Samuel",
+    "capitulos": 31
+  },
+  {
+    "id": "2SA",
+    "nome": "Typuatꞌi Samueu",
+    "nome_pt": "2 Samuel",
+    "capitulos": 24
+  },
+  {
+    "id": "1KI",
+    "nome": "Saꞌawyꞌiwuat Morekuaria Etiat",
+    "nome_pt": "1 Reis",
+    "capitulos": 22
+  },
+  {
+    "id": "2KI",
+    "nome": "Typuatꞌi Morekuaria Etiat",
+    "nome_pt": "2 Reis",
+    "capitulos": 25
+  },
+  {
+    "id": "1CH",
+    "nome": "Saꞌawyꞌiwuat Koronika",
+    "nome_pt": "1 Crônicas",
+    "capitulos": 29
+  },
+  {
+    "id": "2CH",
+    "nome": "Typuatꞌi Koronika",
+    "nome_pt": "2 Crônicas",
+    "capitulos": 36
+  },
+  {
+    "id": "EZR",
+    "nome": "Esara",
+    "nome_pt": "Esdras",
+    "capitulos": 10
+  },
+  {
+    "id": "NEH",
+    "nome": "Niemia",
+    "nome_pt": "Neemias",
+    "capitulos": 13
+  },
+  {
+    "id": "EST",
+    "nome": "Etarasi",
+    "nome_pt": "Ester",
+    "capitulos": 10
+  },
+  {
+    "id": "JOB",
+    "nome": "Io",
+    "nome_pt": "Jó",
+    "capitulos": 42
+  },
+  {
+    "id": "PSA",
+    "nome": "Saumu",
+    "nome_pt": "Salmos",
+    "capitulos": 150
+  },
+  {
+    "id": "PRO",
+    "nome": "Porowepiu",
+    "nome_pt": "Provérbios",
+    "capitulos": 31
+  },
+  {
+    "id": "ECC",
+    "nome": "Ekeresiasi",
+    "nome_pt": "Eclesiastes",
+    "capitulos": 12
+  },
+  {
+    "id": "SNG",
+    "nome": "Sarumau Woꞌomoweꞌeg Hap",
+    "nome_pt": "Cânticos",
+    "capitulos": 8
+  },
+  {
+    "id": "ISA",
+    "nome": "Isaia",
+    "nome_pt": "Isaías",
+    "capitulos": 66
+  },
+  {
+    "id": "JER",
+    "nome": "Ieremia",
+    "nome_pt": "Jeremias",
+    "capitulos": 52
+  },
+  {
+    "id": "LAM",
+    "nome": "Waꞌe Hap Koꞌi",
+    "nome_pt": "Lamentações",
+    "capitulos": 5
+  },
+  {
+    "id": "EZK",
+    "nome": "Esekieu",
+    "nome_pt": "Ezequiel",
+    "capitulos": 48
+  },
+  {
+    "id": "DAN",
+    "nome": "Tanieu",
+    "nome_pt": "Daniel",
+    "capitulos": 12
+  },
+  {
+    "id": "HOS",
+    "nome": "Useia",
+    "nome_pt": "Oseias",
+    "capitulos": 14
+  },
+  {
+    "id": "JOL",
+    "nome": "Iueu",
+    "nome_pt": "Joel",
+    "capitulos": 3
+  },
+  {
+    "id": "AMO",
+    "nome": "Amui",
+    "nome_pt": "Amós",
+    "capitulos": 9
+  },
+  {
+    "id": "OBA",
+    "nome": "Opatia",
+    "nome_pt": "Obadias",
+    "capitulos": 1
+  },
+  {
+    "id": "JON",
+    "nome": "Iona",
+    "nome_pt": "Jonas",
+    "capitulos": 4
+  },
+  {
+    "id": "MIC",
+    "nome": "Mikeia",
+    "nome_pt": "Miqueias",
+    "capitulos": 7
+  },
+  {
+    "id": "NAM",
+    "nome": "Naũ",
+    "nome_pt": "Naum",
+    "capitulos": 3
+  },
+  {
+    "id": "HAB",
+    "nome": "Hapakuki",
+    "nome_pt": "Habacuque",
+    "capitulos": 3
+  },
+  {
+    "id": "ZEP",
+    "nome": "Sawunia",
+    "nome_pt": "Sofonias",
+    "capitulos": 3
+  },
+  {
+    "id": "HAG",
+    "nome": "Ateu",
+    "nome_pt": "Ageu",
+    "capitulos": 2
+  },
+  {
+    "id": "ZEC",
+    "nome": "Sakaria",
+    "nome_pt": "Zacarias",
+    "capitulos": 14
+  },
+  {
+    "id": "MAL",
+    "nome": "Marakia",
+    "nome_pt": "Malaquias",
+    "capitulos": 4
+  },
+  {
+    "id": "MAT",
+    "nome": "Mateu",
+    "nome_pt": "Mateus",
+    "capitulos": 28
+  },
+  {
+    "id": "MRK",
+    "nome": "Maku",
+    "nome_pt": "Marcos",
+    "capitulos": 16
+  },
+  {
+    "id": "LUK",
+    "nome": "Iruka",
+    "nome_pt": "Lucas",
+    "capitulos": 24
+  },
+  {
+    "id": "JHN",
+    "nome": "Iuwãu",
+    "nome_pt": "João",
+    "capitulos": 21
+  },
+  {
+    "id": "ACT",
+    "nome": "Iesui Potmuꞌeria",
+    "nome_pt": "Atos",
+    "capitulos": 28
+  },
+  {
+    "id": "ROM",
+    "nome": "Humanu",
+    "nome_pt": "Romanos",
+    "capitulos": 16
+  },
+  {
+    "id": "1CO",
+    "nome": "Saꞌawyꞌiwuat Kurintiu",
+    "nome_pt": "1 Coríntios",
+    "capitulos": 16
+  },
+  {
+    "id": "2CO",
+    "nome": "Typuatꞌi Kurintiu",
+    "nome_pt": "2 Coríntios",
+    "capitulos": 13
+  },
+  {
+    "id": "GAL",
+    "nome": "Karasia",
+    "nome_pt": "Gálatas",
+    "capitulos": 6
+  },
+  {
+    "id": "EPH",
+    "nome": "Ewesu",
+    "nome_pt": "Efésios",
+    "capitulos": 6
+  },
+  {
+    "id": "PHP",
+    "nome": "Wiripu",
+    "nome_pt": "Filipenses",
+    "capitulos": 4
+  },
+  {
+    "id": "COL",
+    "nome": "Korosi",
+    "nome_pt": "Colossenses",
+    "capitulos": 4
+  },
+  {
+    "id": "1TH",
+    "nome": "Saꞌywyꞌiwuat Tesaronika",
+    "nome_pt": "1 Tessalonicenses",
+    "capitulos": 5
+  },
+  {
+    "id": "2TH",
+    "nome": "Typuatꞌi Tesaronika",
+    "nome_pt": "2 Tessalonicenses",
+    "capitulos": 3
+  },
+  {
+    "id": "1TI",
+    "nome": "Saꞌawyꞌiwuat Timoteu",
+    "nome_pt": "1 Timóteo",
+    "capitulos": 6
+  },
+  {
+    "id": "2TI",
+    "nome": "Typuatꞌi Timoteu",
+    "nome_pt": "2 Timóteo",
+    "capitulos": 4
+  },
+  {
+    "id": "TIT",
+    "nome": "Titu",
+    "nome_pt": "Tito",
+    "capitulos": 3
+  },
+  {
+    "id": "PHM",
+    "nome": "Wiremu",
+    "nome_pt": "Filemom",
+    "capitulos": 1
+  },
+  {
+    "id": "HEB",
+    "nome": "Epereu",
+    "nome_pt": "Hebreus",
+    "capitulos": 13
+  },
+  {
+    "id": "JAS",
+    "nome": "Tiaku",
+    "nome_pt": "Tiago",
+    "capitulos": 5
+  },
+  {
+    "id": "1PE",
+    "nome": "Saꞌawayꞌiwaut Peteru",
+    "nome_pt": "1 Pedro",
+    "capitulos": 5
+  },
+  {
+    "id": "2PE",
+    "nome": "Typuatꞌi Peteru",
+    "nome_pt": "2 Pedro",
+    "capitulos": 3
+  },
+  {
+    "id": "1JN",
+    "nome": "Saꞌawyꞌiwuat Iuwãu",
+    "nome_pt": "1 João",
+    "capitulos": 5
+  },
+  {
+    "id": "2JN",
+    "nome": "Typuatꞌi Iuwãu",
+    "nome_pt": "2 João",
+    "capitulos": 1
+  },
+  {
+    "id": "3JN",
+    "nome": "Myẽꞌym Muat Iuwãu",
+    "nome_pt": "3 João",
+    "capitulos": 1
+  },
+  {
+    "id": "JUD",
+    "nome": "Iuta",
+    "nome_pt": "Judas",
+    "capitulos": 1
+  },
+  {
+    "id": "REV",
+    "nome": "Iesui Aru E Hap",
+    "nome_pt": "Apocalipse",
+    "capitulos": 22
+  }
 ]

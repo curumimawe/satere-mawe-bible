@@ -186,6 +186,8 @@ body.com-banner { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
   font-family: var(--fonte-ui); font-size: .8em; font-weight: 700; line-height: 1.35;
 }
 .secao:first-child .subtitulo { margin-top: 0; }
+.referencias { margin: -.35em 0 .7em; padding: 0 .7em; font-family: var(--fonte-ui); font-size: .68em; font-style: italic; color: var(--suave); text-indent: 0 !important; line-height: 1.4; }
+.sem-subtitulos .referencias { display: none; }
 .texto p { margin: 0 0 .55em; text-indent: 1.2em; }
 .texto p.primeiro { text-indent: 0; }
 .num-cap {

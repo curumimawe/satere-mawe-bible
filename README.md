@@ -4,27 +4,26 @@ Site estático (GitHub Pages) para ler a Bíblia em Sateré-Mawé. Funciona sem 
 
 ## Como atualizar o texto
 
-1. Exporte a planilha como texto separado por TAB, com as colunas
-   `livro, capitulo, versiculo, subtitulo, novo_paragrafo, texto`
-   (`livro` = nome em Sateré, igual ao campo `nome` de `data/livros.json`).
+1. Gere os arquivos com o seu script e copie para `data/`
+   (`livros.json` e um JSON por livro, ex.: `GEN.json`).
 2. Rode:
 
    ```
-   python3 scripts/csv_para_json.py dados/minha-traducao.tsv
+   python3 scripts/atualizar_versao.py
    ```
 
-   O script gera `data/<ID>.json`, marca o livro como `"traduzido": true`
-   em `data/livros.json` e atualiza a versão do cache em `sw.js`, para
-   os aparelhos baixarem o texto novo na próxima vez que abrirem com internet.
+   Isso atualiza a versão do cache em `sw.js`, para os aparelhos baixarem
+   o texto novo na próxima vez que abrirem o site com internet.
 3. Faça commit e push.
 
-`dados/seed-ienesi.tsv` é só um texto de teste (lorem ipsum) para Ienesi.
+### Formato
 
-## Nomes dos livros
-
-Em `data/livros.json`, só **Ienesi** tem o nome em Sateré. Os outros estão
-como `[Nome em português]` (provisório). Troque `nome` pelo nome em Sateré e,
-se quiser, preencha `abrev` com a abreviação em Sateré (usada no celular).
+- `livros.json`: `[{ "id", "nome", "nome_pt", "capitulos" }]`, na ordem bíblica
+  (os 39 primeiros são o Antigo Testamento). Opcional: `"abrev"` com a abreviação
+  em Sateré; sem ela o site cria uma abreviação automática.
+- `<ID>.json`: `capitulos[] → { numero, secoes[] → { subtitulo, referencias?, paragrafos[][] → { v, ate?, t } } }`.
+  - `ate`: versículos juntos, ex. `{ "v": 1, "ate": 2 }` aparece como "1-2".
+  - `referencias`: passagens paralelas, mostradas em letra pequena abaixo do subtítulo.
 
 ## Estrutura
 
