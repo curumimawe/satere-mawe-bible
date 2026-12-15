@@ -50,6 +50,26 @@
   <!-- Balão do versículo: as ações vêm de ACOES_VERSICULO em js/app.js -->
   <div class="painel" id="painel" role="toolbar" aria-label="Ações do versículo" hidden></div>
 
+  <!-- Barra de menu inferior (só no celular) -->
+  <nav class="barra" id="barra" aria-label="Menu">
+    <a href="#/" data-aba="biblia">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v17H7.5A2.5 2.5 0 0 0 5 21.5z"/><path d="M5 21.5A2.5 2.5 0 0 1 7.5 19H19v3H7.5"/><path d="M12 6v8M9 9h6"/></svg>
+      <span>Bíblia</span>
+    </a>
+    <a href="#/marcados" data-aba="marcados">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>
+      <span>Marcados</span>
+    </a>
+    <a href="#/busca" data-aba="busca">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <span>Buscar</span>
+    </a>
+    <a href="#/config" data-aba="config">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+      <span>Ajustes</span>
+    </a>
+  </nav>
+
   <div class="aviso" id="aviso" role="status" aria-live="polite" hidden></div>
 
   <script src="js/app.js"></script>

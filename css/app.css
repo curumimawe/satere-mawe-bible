@@ -310,4 +310,32 @@ main { outline: none; padding: 16px max(14px, env(safe-area-inset-left)) 40px; m
   background: var(--texto); color: var(--bg); padding: 10px 16px; border-radius: 22px; font-size: 14px; box-shadow: var(--sombra);
 }
 
+/* ---------- barra de menu inferior (celular) ---------- */
+.barra { display: none; }
+@media (max-width: 759px) {
+  .barra {
+    position: fixed; z-index: 22; left: 0; right: 0; bottom: 0;
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    padding: 4px max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
+    -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: saturate(1.4) blur(10px);
+    border-top: 1px solid var(--linha);
+  }
+  .barra a {
+    display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 6px;
+    color: var(--suave); text-decoration: none; font-size: 11px; font-weight: 600;
+  }
+  .barra a[aria-current="page"] { color: var(--pri); }
+  .barra a[aria-current="page"] svg { stroke-width: 2.4; }
+  .barra svg { width: 24px; height: 24px; }
+  body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .aviso { bottom: calc(80px + env(safe-area-inset-bottom)); }
+  /* no celular, busca, início e configurações ficam só na barra de baixo */
+  #btn-busca, #btn-inicio, #btn-config { display: none; }
+  body[data-rota="busca"] #btn-voltar, body[data-rota="marcados"] #btn-voltar, body[data-rota="config"] #btn-voltar { display: none; }
+  body[data-rota="busca"] .topo, body[data-rota="marcados"] .topo, body[data-rota="config"] .topo { padding-left: max(12px, env(safe-area-inset-left)); }
+  .pular-caixa { z-index: 1; }
+  .busca > h1, .config > h1 { display: none; } /* o título já está no topo */
+}
+
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
