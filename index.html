@@ -44,19 +44,8 @@
     <p class="carregando">Carregando…</p>
   </main>
 
-  <!-- Popup do versículo: as ações vêm de ACOES_VERSICULO em js/app.js -->
-  <div class="painel-fundo" id="painel-fundo" hidden></div>
-  <section class="painel" id="painel" role="dialog" aria-modal="false" aria-labelledby="painel-ref" hidden>
-    <div class="painel-alca" aria-hidden="true"></div>
-    <div class="painel-cab">
-      <strong id="painel-ref"></strong>
-      <button class="painel-fechar" id="painel-fechar" aria-label="Fechar">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-    </div>
-    <p class="painel-dica">Toque em outros versículos para incluí-los.</p>
-    <div class="painel-acoes" id="painel-acoes"></div>
-  </section>
+  <!-- Balão do versículo: as ações vêm de ACOES_VERSICULO em js/app.js -->
+  <div class="painel" id="painel" role="toolbar" aria-label="Ações do versículo" hidden></div>
 
   <div class="aviso" id="aviso" role="status" aria-live="polite" hidden></div>
 
