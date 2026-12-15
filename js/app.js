@@ -505,7 +505,13 @@
   function abrirNotas(k, nova) {
     if (nova) {
       var existente = marcas.notas[k];
-      notaEditando = { k: k, vs: existente ? existente.vs : nova.vs, nova: !existente };
+      if (!existente) {
+        // a nota é criada na hora, com o título igual ao texto do versículo (já selecionado para trocar)
+        marcas.notas[k] = { vs: nova.vs, titulo: textoVersos(nova.vs).texto, texto: '', ts: Date.now() };
+        gravarLocal('smb-marcas', marcas);
+        aplicarMarcas();
+      }
+      notaEditando = { k: k, vs: marcas.notas[k].vs, selecionarTitulo: !existente };
     }
     alternarNotas(true);
     desenharNotas();
@@ -513,8 +519,9 @@
     if (card) {
       card.scrollIntoView({ block: 'center', behavior: 'smooth' });
       card.classList.remove('piscar'); void card.offsetWidth; card.classList.add('piscar');
-      var ta = card.querySelector('textarea');
-      if (ta) ta.focus();
+      var tit = card.querySelector('.nota-campo-titulo');
+      if (tit && notaEditando && notaEditando.selecionarTitulo) { tit.focus(); tit.select(); notaEditando.selecionarTitulo = false; }
+      else { var ta = card.querySelector('textarea'); if (ta) ta.focus(); }
     }
   }
 
@@ -535,11 +542,10 @@
     document.body.classList.toggle('editando-nota', !!notaEditando);
     var pre = capAtual.livro.id + '.' + capAtual.cap.numero + '.';
     var chaves = Object.keys(marcas.notas).filter(function (k) { return k.indexOf(pre) === 0; });
-    if (notaEditando && notaEditando.nova && notaEditando.k.indexOf(pre) === 0 && chaves.indexOf(notaEditando.k) < 0) chaves.push(notaEditando.k);
     chaves.sort(function (a, b) { return +a.split('.')[2] - +b.split('.')[2]; });
     var lista = el('div', { class: 'notas-lista' });
     chaves.forEach(function (k) {
-      var n = marcas.notas[k] || { vs: notaEditando.vs, texto: '' };
+      var n = marcas.notas[k];
       lista.appendChild(cartaoNota(k, n));
     });
     $notas.replaceChildren(
@@ -566,24 +572,28 @@
         onclick: function () { confirmarExclusao(card, k); } }));
     }
     card.appendChild(cab);
-    card.appendChild(el('p', { class: 'nota-versiculo' }, [info.texto]));
+    var titulo = n.titulo != null ? n.titulo : info.texto; // notas antigas não têm título
     if (editando) {
-      var ta = el('textarea', { class: 'nota-campo', rows: 4, placeholder: 'Escreva sua nota…', 'aria-label': 'Nota' });
+      var campoTitulo = el('textarea', { class: 'nota-campo-titulo', rows: 2, placeholder: 'Título', 'aria-label': 'Título da nota' });
+      campoTitulo.value = titulo;
+      campoTitulo.rows = Math.max(2, Math.min(6, Math.ceil(titulo.length / 38)));
+      card.appendChild(campoTitulo);
+      var ta = el('textarea', { class: 'nota-campo', rows: 4, placeholder: 'Descrição…', 'aria-label': 'Descrição da nota' });
       ta.value = n.texto || '';
       card.appendChild(ta);
       card.appendChild(el('div', { class: 'nota-acoes' }, [
         el('button', { type: 'button', class: 'btn sec', onclick: function () { notaEditando = null; desenharNotas(); } }, ['Cancelar']),
         el('button', { type: 'button', class: 'btn', onclick: function () {
-          var t = ta.value.trim();
+          var t = ta.value.trim(), tt = campoTitulo.value.trim();
           notaEditando = null;
-          if (t) marcas.notas[k] = { vs: n.vs, texto: t, ts: Date.now() };
-          else delete marcas.notas[k];
+          marcas.notas[k] = { vs: n.vs, titulo: tt || info.texto, texto: t, ts: Date.now() };
           gravarMarcas();
-          avisar(t ? 'Nota salva' : 'Nota vazia não foi salva');
+          avisar('Nota salva');
         } }, ['Salvar'])
       ]));
     } else {
-      card.appendChild(el('p', { class: 'nota-texto' }, [n.texto]));
+      card.appendChild(el('p', { class: 'nota-titulo' }, [titulo]));
+      if (n.texto) card.appendChild(el('p', { class: 'nota-texto' }, [n.texto]));
     }
     return card;
   }
@@ -1046,7 +1056,9 @@
         var li = el('li', { 'data-cor': aba === 'destaques' ? it.val : null }, [
           el('a', { href: '#/' + it.l.id + '/' + it.c + '/' + it.v }, [
             el('strong', null, [nomeSat(it.l) + ' ' + it.c + ':' + (textos[it.k] ? numVs(textos[it.k]) : it.v)]),
-            el('span', { class: 'trecho' }, [aba === 'notas' ? it.val.texto : (textos[it.k] ? textos[it.k].t : '')])
+            el('span', { class: 'trecho' }, [aba === 'notas'
+              ? [it.val.titulo || (textos[it.k] ? textos[it.k].t : ''), it.val.texto].filter(Boolean).join(' — ')
+              : (textos[it.k] ? textos[it.k].t : '')])
           ]),
           aba === 'notas' ? null : el('button', { type: 'button', class: 'remover', 'aria-label': 'Remover', html: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
             onclick: function () { delete fonte[it.k]; gravarMarcas(); li.remove(); } })
