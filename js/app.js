@@ -158,16 +158,74 @@
   function nomeLivro(l) { return config.nomes === 'pt' ? l.nome_pt : nomeSat(l); }
   function abrevLivro(l) {
     if (config.nomes === 'pt' || ehProvisorio(l)) return l.abrev_pt;
-    if (l.abrev) return l.abrev;
-    var m = l.nome.match(/^(\d)\s*(.*)$/);
-    return m ? m[1] + m[2].slice(0, 2) : l.nome.slice(0, 3);
+    return l.abrev || l.abrevAuto || l.nome.slice(0, 3);
   }
 
   // ================= dados =================
   function carregarLivros() {
     return fetch('data/livros.json').then(function (r) {
       if (!r.ok) throw new Error(r.status); return r.json();
-    }).then(function (d) { livros = d; return d; });
+    }).then(function (d) { livros = prepararLivros(d); return livros; });
+  }
+
+  // Abreviações em português (usadas no celular quando os nomes estão em português)
+  var ABREV_PT = {
+    GEN: 'Gn', EXO: 'Êx', LEV: 'Lv', NUM: 'Nm', DEU: 'Dt', JOS: 'Js', JDG: 'Jz', RUT: 'Rt', '1SA': '1Sm', '2SA': '2Sm',
+    '1KI': '1Rs', '2KI': '2Rs', '1CH': '1Cr', '2CH': '2Cr', EZR: 'Ed', NEH: 'Ne', EST: 'Et', JOB: 'Jó', PSA: 'Sl', PRO: 'Pv',
+    ECC: 'Ec', SNG: 'Ct', ISA: 'Is', JER: 'Jr', LAM: 'Lm', EZK: 'Ez', DAN: 'Dn', HOS: 'Os', JOL: 'Jl', AMO: 'Am', OBA: 'Ob',
+    JON: 'Jn', MIC: 'Mq', NAM: 'Na', HAB: 'Hc', ZEP: 'Sf', HAG: 'Ag', ZEC: 'Zc', MAL: 'Ml', MAT: 'Mt', MRK: 'Mc', LUK: 'Lc',
+    JHN: 'Jo', ACT: 'At', ROM: 'Rm', '1CO': '1Co', '2CO': '2Co', GAL: 'Gl', EPH: 'Ef', PHP: 'Fp', COL: 'Cl', '1TH': '1Ts',
+    '2TH': '2Ts', '1TI': '1Tm', '2TI': '2Tm', TIT: 'Tt', PHM: 'Fm', HEB: 'Hb', JAS: 'Tg', '1PE': '1Pe', '2PE': '2Pe',
+    '1JN': '1Jo', '2JN': '2Jo', '3JN': '3Jo', JUD: 'Jd', REV: 'Ap'
+  };
+  // Completa o que livros.json não traz: testamento, abreviações e se tem texto.
+  // Se um livro trouxer "abrev" (abreviação em Sateré), ela é usada no lugar da automática.
+  function prepararLivros(lista) {
+    lista.forEach(function (l, i) {
+      if (!l.testamento) l.testamento = i < 39 ? 'AT' : 'NT';
+      if (!l.abrev_pt) l.abrev_pt = ABREV_PT[l.id] || l.id;
+      if (l.traduzido === undefined) l.traduzido = true;
+    });
+    gerarAbrevSat(lista.filter(function (l) { return !l.abrev && !ehProvisorio(l); }));
+    return lista;
+  }
+  // Abreviação automática em Sateré: número do livro (1, 2, 3) + começo da palavra principal.
+  // Se duas ficarem iguais, acrescenta letras até ficarem diferentes.
+  function gerarAbrevSat(lista) {
+    // só letras (o saltillo ꞌ também conta como letra no Unicode, então sai à parte)
+    function letras(p) { return p.replace(/[^\p{L}]|[\uA78B\uA78C]/gu, ''); }
+    var info = lista.map(function (l) {
+      var num = /^\d/.test(l.id) ? l.id.charAt(0) : '';
+      var pal = l.nome.split(/\s+/);
+      var principal;
+      if (num) {
+        var resto = pal.filter(function (p) { return p !== 'Etiat'; });
+        principal = letras(resto[resto.length - 1]);
+      } else {
+        principal = letras(pal[0]);
+      }
+      var extra = num ? '' : pal.slice(1).map(function (p) { return letras(p).charAt(0); }).join('');
+      return { l: l, num: num, principal: principal, extra: extra, n: 3 };
+    });
+    function montar(x) {
+      if (x.comExtra) return x.principal.slice(0, 3) + x.extra.charAt(0);
+      return x.num + x.principal.slice(0, x.num ? x.n - 1 : x.n);
+    }
+    for (var volta = 0; volta < 6; volta++) {
+      var vistos = {};
+      info.forEach(function (x) { var a = montar(x); (vistos[a] = vistos[a] || []).push(x); });
+      var repetiu = false;
+      Object.keys(vistos).forEach(function (a) {
+        if (vistos[a].length < 2) return;
+        repetiu = true;
+        var g = vistos[a];
+        // mesma palavra principal (ex.: Iesui …): usa a inicial da palavra seguinte
+        var iguais = g.every(function (x) { return x.principal === g[0].principal; });
+        g.forEach(function (x) { if (iguais) x.comExtra = true; else x.n++; });
+      });
+      if (!repetiu) break;
+    }
+    info.forEach(function (x) { x.l.abrevAuto = montar(x); });
   }
   function livroPorId(id) {
     for (var i = 0; i < livros.length; i++) if (livros[i].id === id) return livros[i];
@@ -382,7 +440,10 @@
   }
 
   function irParaVersiculo(v) {
-    var alvos = $app.querySelectorAll('.vs[data-v="' + v + '"]');
+    var alvos = Array.prototype.filter.call($app.querySelectorAll('.vs'), function (s) {
+      var a = +s.dataset.v, b = +(s.dataset.ate || a);
+      return v >= a && v <= b;
+    });
     if (!alvos.length) return;
     var r = alvos[0].getBoundingClientRect();
     var topo = document.getElementById('topo').offsetHeight;
@@ -416,12 +477,14 @@
     ]);
   }
 
+  function numVs(x) { return x.ate ? x.v + '-' + x.ate : String(x.v); }
   function montarCapitulo(cap, l) {
     var frag = document.createDocumentFragment();
     var primeiro = true;
     cap.secoes.forEach(function (s) {
       var sec = el('section', { class: 'secao' });
       if (s.subtitulo) sec.appendChild(el('h2', { class: 'subtitulo' }, [s.subtitulo]));
+      if (s.referencias) sec.appendChild(el('p', { class: 'referencias' }, [s.referencias]));
       s.paragrafos.forEach(function (par) {
         if (!par.length) return;
         var p = el('p', { class: primeiro ? 'primeiro' : null });
@@ -429,8 +492,8 @@
           if (primeiro && i === 0) {
             p.appendChild(el('span', { class: 'num-cap', 'aria-hidden': 'true' }, [cap.numero]));
           }
-          var span = el('span', { class: 'vs', 'data-v': vs.v }, []);
-          if (!(primeiro && i === 0 && vs.v === 1)) span.appendChild(el('sup', { class: 'vn' }, [vs.v]));
+          var span = el('span', { class: 'vs', 'data-v': vs.v, 'data-ate': vs.ate || null }, []);
+          if (!(primeiro && i === 0 && vs.v === 1 && !vs.ate)) span.appendChild(el('sup', { class: 'vn' }, [numVs(vs)]));
           span.appendChild(document.createTextNode(vs.t));
           p.appendChild(span);
           p.appendChild(document.createTextNode(' '));
@@ -520,11 +583,14 @@
 
   function dadosSelecao() {
     var mapa = {};
-    selecao.cap.secoes.forEach(function (s) { s.paragrafos.forEach(function (p) { p.forEach(function (x) { mapa[x.v] = x.t; }); }); });
-    var vs = selecao.vs.map(function (v) { return { v: v, t: mapa[v] }; });
+    selecao.cap.secoes.forEach(function (s) { s.paragrafos.forEach(function (p) { p.forEach(function (x) { mapa[x.v] = x; }); }); });
+    var vs = selecao.vs.map(function (v) { var x = mapa[v] || {}; return { v: v, ate: x.ate, t: x.t }; });
+    // versículos juntos (ex.: 1-2) entram inteiros na referência
+    var todos = [];
+    vs.forEach(function (x) { for (var n = x.v; n <= (x.ate || x.v); n++) todos.push(n); });
     return {
       livro: selecao.livro, capitulo: selecao.capitulo, versiculos: vs,
-      referencia: nomeSat(selecao.livro) + ' ' + selecao.capitulo + ':' + intervalos(selecao.vs)
+      referencia: nomeSat(selecao.livro) + ' ' + selecao.capitulo + ':' + intervalos(todos)
     };
   }
   function intervalos(lista) {
@@ -539,7 +605,7 @@
   }
   function textoParaCopiar(sel, comRef) {
     var corpo = sel.versiculos.map(function (x, i) {
-      return (sel.versiculos.length > 1 && config.numeros ? x.v + ' ' : '') + x.t;
+      return (sel.versiculos.length > 1 && config.numeros ? numVs(x) + ' ' : '') + x.t;
     }).join(' ');
     return config.copiarRef || comRef ? corpo + '\n— ' + sel.referencia : corpo;
   }
@@ -737,7 +803,7 @@
             total++;
             if (total > LIMITE) return;
             frag.appendChild(el('li', null, [el('a', { href: '#/' + l.id + '/' + cap.numero + '/' + x.v }, [
-              el('strong', null, [nomeSat(l) + ' ' + cap.numero + ':' + x.v]),
+              el('strong', null, [nomeSat(l) + ' ' + cap.numero + ':' + numVs(x)]),
               el('span', { class: 'trecho' }, marcarTermos(x.t, n, termos))
             ])]));
           }); }); });
@@ -799,14 +865,14 @@
       res.forEach(function (r) {
         if (!r[1]) return;
         r[1].capitulos.forEach(function (cap) { cap.secoes.forEach(function (s) { s.paragrafos.forEach(function (p) { p.forEach(function (x) {
-          textos[r[0] + '.' + cap.numero + '.' + x.v] = x.t;
+          textos[r[0] + '.' + cap.numero + '.' + x.v] = x;
         }); }); }); });
       });
       itens.forEach(function (it) {
         var li = el('li', { 'data-cor': aba === 'destaques' ? it.val : null }, [
           el('a', { href: '#/' + it.l.id + '/' + it.c + '/' + it.v }, [
-            el('strong', null, [nomeSat(it.l) + ' ' + it.c + ':' + it.v]),
-            el('span', { class: 'trecho' }, [textos[it.k] || ''])
+            el('strong', null, [nomeSat(it.l) + ' ' + it.c + ':' + (textos[it.k] ? numVs(textos[it.k]) : it.v)]),
+            el('span', { class: 'trecho' }, [textos[it.k] ? textos[it.k].t : ''])
           ]),
           el('button', { type: 'button', class: 'remover', 'aria-label': 'Remover', html: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
             onclick: function () { delete fonte[it.k]; gravarMarcas(); li.remove(); } })
