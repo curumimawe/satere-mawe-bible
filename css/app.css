@@ -181,6 +181,19 @@ body.com-banner { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
   transition: transform .2s ease, opacity .2s ease;
 }
 .texto.arrastando { transition: none; }
+/* margem à esquerda para os ícones de nota */
+.texto { position: relative; padding-left: 26px; }
+@media (min-width: 760px) { .texto { margin-left: -26px; } }
+.nota-ancora { display: inline-block; width: 0; height: 1em; vertical-align: baseline; }
+.nota-margem {
+  position: absolute; left: 0; width: 24px; height: 26px; margin-top: -13px; padding: 0 !important;
+  display: grid; place-items: center; font-size: 16px; line-height: 1;
+}
+.nota-margem svg { width: 22px !important; height: 22px !important; }
+.nota-margem b {
+  position: absolute; right: -3px; bottom: -2px; min-width: 13px; height: 13px; border-radius: 7px; padding: 0 2px;
+  background: var(--pri); color: var(--pri-txt); font: 700 9px/13px var(--fonte-ui);
+}
 .subtitulo {
   margin: 1.4em 0 .6em; padding: .35em .7em; border-radius: 6px; background: var(--destaque);
   font-family: var(--fonte-ui); font-size: .8em; font-weight: 700; line-height: 1.35;

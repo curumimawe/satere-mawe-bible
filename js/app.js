@@ -728,13 +728,35 @@
       s.classList.toggle('fav', !!marcas.favs[k]);
       pintarVerso(s, porVerso[k] || [], marcas.notas[k] ? k : null);
     });
+    iconesNaMargem();
     if (capAtual) desenharNotas();
   }
+  // marca invisível onde a nota começa; o ícone fica na margem esquerda, na mesma linha
   function iconeNota(k, inteira) {
-    return el('button', {
-      type: 'button', class: 'nota-ico' + (inteira ? ' inteira' : ''), 'aria-label': 'Ver nota',
-      html: svg('<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 12h8M8 16h5"/>'),
-      onclick: function (e) { e.stopPropagation(); abrirNotas(k); }
+    return el('span', { class: 'nota-ancora' + (inteira ? ' inteira' : ''), 'data-k': k });
+  }
+  var observarTexto = window.ResizeObserver ? new ResizeObserver(function (ent) { ent.forEach(function (e) { iconesNaMargem(e.target); }); }) : null;
+  function iconesNaMargem(texto) {
+    texto = texto || $app.querySelector('.leitura .texto');
+    if (!texto) return;
+    if (observarTexto && !texto._observado) { texto._observado = true; observarTexto.observe(texto); }
+    texto.querySelectorAll(':scope > .nota-margem').forEach(function (b) { b.remove(); });
+    var base = texto.getBoundingClientRect(), linhas = [];
+    texto.querySelectorAll('.nota-ancora').forEach(function (a) {
+      var r = a.getBoundingClientRect();
+      if (!r.height) return;
+      var meio = r.top + r.height / 2 - base.top;
+      var mesma = linhas.filter(function (x) { return Math.abs(x.meio - meio) < r.height / 2; })[0];
+      if (mesma) mesma.chaves.push(a.dataset.k); else linhas.push({ meio: meio, chaves: [a.dataset.k] });
+    });
+    linhas.forEach(function (x) {
+      var b = el('button', {
+        type: 'button', class: 'nota-ico nota-margem', 'aria-label': x.chaves.length > 1 ? x.chaves.length + ' notas' : 'Ver nota',
+        html: svg('<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 12h8M8 16h5"/>') + (x.chaves.length > 1 ? '<b>' + x.chaves.length + '</b>' : ''),
+        onclick: function (e) { e.stopPropagation(); abrirNotas(x.chaves[0]); }
+      });
+      b.style.top = x.meio + 'px';
+      texto.appendChild(b);
     });
   }
   // trechos (destaques e notas) que caem em cada versículo do capítulo
@@ -781,7 +803,7 @@
       }
       s._partido = lista.length > 0;
     }
-    var ico = s.querySelector(':scope > .nota-ico.inteira');
+    var ico = s.querySelector(':scope > .nota-ancora.inteira');
     if (kInteira && !ico) s.insertBefore(iconeNota(kInteira, true), s.firstChild); // no começo do versículo, antes do número
     else if (!kInteira && ico) ico.remove();
   }
@@ -1038,7 +1060,7 @@
     var pt = document.createRange(); pt.setStart(no, off);
     var acc = 0, w = document.createTreeWalker(span, NodeFilter.SHOW_TEXT, null), t;
     while ((t = w.nextNode())) {
-      if (t.parentNode.closest('.vn, .nota-ico')) continue;
+      if (t.parentNode.closest('.vn, .nota-ico, .nota-ancora')) continue;
       if (t === no) return acc + off;
       if (pt.comparePoint(t, t.length) <= 0) acc += t.length; else break;
     }
