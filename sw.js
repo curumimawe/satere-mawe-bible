@@ -1,7 +1,7 @@
 /* Service worker: guarda o site e todo o texto no aparelho para uso offline.
  * APP_VERSION: aumente quando mudar HTML/CSS/JS.
  * DATA_VERSION: atualizada automaticamente por scripts/csv_para_json.py. */
-const APP_VERSION = '11';
+const APP_VERSION = '13';
 const DATA_VERSION = '5539580fa1';
 const CACHE = 'smb-' + APP_VERSION + '-' + DATA_VERSION;
 
