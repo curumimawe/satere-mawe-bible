@@ -205,6 +205,13 @@ body.com-banner { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
 .vs.sel[data-cor="verde"] { background: var(--verde); }
 .vs.sel[data-cor="azul"] { background: var(--azul); }
 .vs.sel[data-cor="rosa"] { background: var(--rosa); }
+.tr { border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.tr[data-cor="amarelo"] { background: var(--amarelo); }
+.tr[data-cor="verde"] { background: var(--verde); }
+.tr[data-cor="azul"] { background: var(--azul); }
+.tr[data-cor="rosa"] { background: var(--rosa); }
+.tr[data-cor] { cursor: pointer; }
+.nota-marca { text-decoration: underline dashed 1.5px var(--pri); text-underline-offset: .25em; }
 .vs.fav::after { content: "★"; font-family: var(--fonte-ui); font-size: .6em; color: var(--pri); vertical-align: .45em; margin-left: .15em; }
 .vs.piscar { animation: piscar 2s ease-out; }
 @keyframes piscar { 0%, 45% { background-color: var(--selecao); } 100% { background-color: transparent; } }

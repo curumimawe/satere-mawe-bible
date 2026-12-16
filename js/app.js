@@ -101,7 +101,10 @@
   var instalarEvento = null;  // beforeinstallprompt (Android/Chrome)
   var wakeLock = null;
   // destaques e favoritos, salvos só no aparelho
-  var marcas = Object.assign({ cores: {}, favs: {}, notas: {} }, lerLocal('smb-marcas') || {});
+  var marcas = Object.assign({ cores: {}, favs: {}, notas: {}, trechos: {} }, lerLocal('smb-marcas') || {});
+  // marcas.trechos[id] = { cor, ts, partes: [{ k: 'GEN.1.6', ini, fim, txt }] }  (destaque de parte do versículo)
+  // nota de trecho: marcas.notas['GEN.1.6.t<ts>'] = { vs, titulo, texto, html, ts, partes: [...] }
+  function chaveBase(k) { return k.split('.').slice(0, 3).join('.'); }
   // notas: { "GEN.1.6": { vs: [6, 7], texto: "…", ts } } (a chave é o primeiro versículo)
   function notaDe(id, c, v) { return marcas.notas[chaveVs(id, c, v)]; }
   function chaveVs(id, c, v) { return id + '.' + c + '.' + v; }
@@ -507,7 +510,8 @@
       var existente = marcas.notas[k];
       if (!existente) {
         // a nota é criada na hora, com o título igual ao texto do versículo (já selecionado para trocar)
-        marcas.notas[k] = { vs: nova.vs, titulo: textoVersos(nova.vs).texto, texto: '', ts: Date.now() };
+        marcas.notas[k] = { vs: nova.vs, titulo: nova.titulo || textoVersos(nova.vs).texto, texto: '', ts: Date.now() };
+        if (nova.partes) marcas.notas[k].partes = nova.partes;
         gravarLocal('smb-marcas', marcas);
         aplicarMarcas();
       }
@@ -589,7 +593,7 @@
           var html = limparHtml(editor.innerHTML), tt = campoTitulo.value.trim();
           var plano = textoPlano(html);
           notaEditando = null;
-          marcas.notas[k] = { vs: n.vs, titulo: tt || info.texto, texto: plano, html: plano ? html : '', ts: Date.now() };
+          marcas.notas[k] = Object.assign({}, n, { titulo: tt || info.texto, texto: plano, html: plano ? html : '', ts: Date.now() });
           gravarMarcas();
           avisar('Nota salva');
         } }, ['Salvar'])
@@ -713,23 +717,73 @@
     window.scrollTo(0, Math.max(0, window.scrollY + r.top - topo - 70));
     alvos.forEach(function (a) { a.classList.remove('piscar'); void a.offsetWidth; a.classList.add('piscar'); });
   }
-  // pinta destaques e estrelas no capítulo aberto
+  // pinta destaques, estrelas e notas no capítulo aberto
   function aplicarMarcas() {
     if (!rotaAtual || rotaAtual.tipo !== 'leitura') return;
     var pre = rotaAtual.id + '.' + rotaAtual.cap + '.';
+    var porVerso = partesDoCapitulo(pre);
     $app.querySelectorAll('.vs').forEach(function (s) {
       var k = pre + s.dataset.v;
       if (marcas.cores[k]) s.dataset.cor = marcas.cores[k]; else delete s.dataset.cor;
       s.classList.toggle('fav', !!marcas.favs[k]);
-      var ico = s.querySelector('.nota-ico');
-      if (marcas.notas[k] && !ico) {
-        s.insertBefore(el('button', {
-          type: 'button', class: 'nota-ico', 'aria-label': 'Ver nota', html: svg('<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 12h8M8 16h5"/>'),
-          onclick: function (e) { e.stopPropagation(); abrirNotas(k); }
-        }), s.firstChild); // no começo do versículo, antes do número
-      } else if (!marcas.notas[k] && ico) ico.remove();
+      pintarVerso(s, porVerso[k] || [], marcas.notas[k] ? k : null);
     });
     if (capAtual) desenharNotas();
+  }
+  function iconeNota(k, inteira) {
+    return el('button', {
+      type: 'button', class: 'nota-ico' + (inteira ? ' inteira' : ''), 'aria-label': 'Ver nota',
+      html: svg('<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 12h8M8 16h5"/>'),
+      onclick: function (e) { e.stopPropagation(); abrirNotas(k); }
+    });
+  }
+  // trechos (destaques e notas) que caem em cada versículo do capítulo
+  function partesDoCapitulo(pre) {
+    var r = {};
+    function add(p, item) { if (p && p.k && p.k.indexOf(pre) === 0) (r[p.k] = r[p.k] || []).push(Object.assign({ p: p }, item)); }
+    Object.keys(marcas.trechos || {}).forEach(function (id) {
+      var d = marcas.trechos[id];
+      (d.partes || []).forEach(function (p) { add(p, { tipo: 'cor', id: id, cor: d.cor, ts: d.ts || 0 }); });
+    });
+    Object.keys(marcas.notas).forEach(function (k) {
+      var n = marcas.notas[k];
+      (n.partes || []).forEach(function (p, i) { add(p, { tipo: 'nota', id: k, primeira: i === 0 }); });
+    });
+    return r;
+  }
+  // acha o trecho no texto atual; se a tradução mudou, procura o mesmo texto; se não achar, vale o versículo inteiro
+  function resolverTrecho(t, p) {
+    if (p.txt && t.slice(p.ini, p.fim) === p.txt) return { ini: p.ini, fim: p.fim };
+    if (p.txt) {
+      var melhor = -1, i = t.indexOf(p.txt);
+      while (i >= 0) { if (melhor < 0 || Math.abs(i - p.ini) < Math.abs(melhor - p.ini)) melhor = i; i = t.indexOf(p.txt, i + 1); }
+      if (melhor >= 0) return { ini: melhor, fim: melhor + p.txt.length };
+    }
+    return { ini: 0, fim: t.length };
+  }
+  function pintarVerso(s, lista, kInteira) {
+    var t = s._t;
+    if (t != null && (lista.length || s._partido)) {
+      Array.prototype.slice.call(s.childNodes).forEach(function (n) { if (!(n.classList && n.classList.contains('vn'))) n.remove(); });
+      var cortes = [0, t.length];
+      var itens = lista.map(function (x) { var q = resolverTrecho(t, x.p); cortes.push(q.ini, q.fim); return Object.assign({}, x, q); });
+      cortes = cortes.filter(function (c, i) { return cortes.indexOf(c) === i; }).sort(function (a, b) { return a - b; });
+      for (var i = 0; i < cortes.length - 1; i++) {
+        var a = cortes[i], b = cortes[i + 1];
+        itens.forEach(function (x) { if (x.tipo === 'nota' && x.primeira && x.ini === a) s.appendChild(iconeNota(x.id)); });
+        var cobre = itens.filter(function (x) { return x.ini <= a && x.fim >= b; });
+        var cor = cobre.filter(function (x) { return x.tipo === 'cor'; }).sort(function (x, y) { return y.ts - x.ts; })[0];
+        var nota = cobre.some(function (x) { return x.tipo === 'nota'; });
+        var txt = document.createTextNode(t.slice(a, b));
+        if (cor || nota) {
+          s.appendChild(el('span', { class: 'tr' + (nota ? ' nota-marca' : ''), 'data-cor': cor ? cor.cor : null, 'data-trecho': cor ? cor.id : null }, [txt]));
+        } else s.appendChild(txt);
+      }
+      s._partido = lista.length > 0;
+    }
+    var ico = s.querySelector(':scope > .nota-ico.inteira');
+    if (kInteira && !ico) s.insertBefore(iconeNota(kInteira, true), s.firstChild); // no começo do versículo, antes do número
+    else if (!kInteira && ico) ico.remove();
   }
 
   function navCap(l, c, rodape) {
@@ -766,6 +820,7 @@
           var span = el('span', { class: 'vs', 'data-v': vs.v, 'data-ate': vs.ate || null }, []);
           if (!(primeiro && i === 0 && vs.v === 1 && !vs.ate)) span.appendChild(el('sup', { class: 'vn' }, [numVs(vs)]));
           span.appendChild(document.createTextNode(vs.t));
+          span._t = vs.t;
           p.appendChild(span);
           p.appendChild(document.createTextNode(' '));
         });
@@ -780,6 +835,8 @@
       if (!alvo) return;
       var sel = window.getSelection && String(window.getSelection());
       if (sel && sel.length > 1) return; // o usuário está selecionando texto
+      var tr = e.target.closest('.tr[data-trecho]');
+      if (tr && marcas.trechos[tr.dataset.trecho]) return abrirTrechoExistente(tr.dataset.trecho, tr, e);
       alternarVersiculo(alvo, cap, l, e);
     });
     return div;
@@ -789,7 +846,7 @@
   function ativarArraste(area, texto, l, c) {
     var x0, y0, t0, dx, ativo, horizontal;
     area.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 1) { ativo = false; return; }
+      if (e.touches.length !== 1 || temSelecaoTexto()) { ativo = false; return; }
       x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
       dx = 0; ativo = true; horizontal = null;
     }, { passive: true });
@@ -797,7 +854,10 @@
       if (!ativo) return;
       dx = e.touches[0].clientX - x0;
       var dy = e.touches[0].clientY - y0;
-      if (horizontal === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) horizontal = Math.abs(dx) > Math.abs(dy) * 1.4;
+      if (horizontal === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+        // depois de segurar o dedo (seleção de texto) não troca de capítulo
+        horizontal = Date.now() - t0 < 450 && !temSelecaoTexto() && Math.abs(dx) > Math.abs(dy) * 1.4;
+      }
       if (horizontal) {
         var limite = (dx > 0 && c === 1) || (dx < 0 && c === l.capitulos) ? 0.2 : 0.6;
         texto.classList.add('arrastando');
@@ -840,6 +900,7 @@
   // ================= seleção e popup =================
   function alternarVersiculo(span, cap, l, ev) {
     var v = Number(span.dataset.v);
+    selecaoTrecho = null;
     if (!selecao || selecao.livro !== l || selecao.capitulo !== cap.numero) {
       limparSelecao();
       selecao = { livro: l, capitulo: cap.numero, cap: cap, vs: [] };
@@ -901,7 +962,8 @@
         onclick: function (e) { e.stopPropagation(); destacar(corAtual === c.id ? null : c.id); }
       }));
     });
-    if (corAtual || !mesma) {
+    var temTrecho = sel.versiculos.some(function (x) { return trechosDosVersos([chaveVs(sel.livro.id, sel.capitulo, x.v)]).length; });
+    if (corAtual || !mesma || temTrecho) {
       linhaCores.appendChild(el('button', {
         type: 'button', class: 'cor tirar', 'aria-label': 'Tirar destaque', html: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
         onclick: function (e) { e.stopPropagation(); destacar(null); }
@@ -935,10 +997,15 @@
     }
     if (!r) return;
     var x = ev && ev.clientX != null && ev.clientX >= r.left && ev.clientX <= r.right ? ev.clientX : r.left + r.width / 2;
-    var w = $painel.offsetWidth, h = $painel.offsetHeight, m = 8;
+    posicionarEm(r, x, false);
+  }
+  // abaixo = preferir embaixo (no celular o menu do próprio sistema aparece em cima da seleção)
+  function posicionarEm(r, x, abaixo) {
+    var w = $painel.offsetWidth, h = $painel.offsetHeight, m = 8, folga = abaixo ? 30 : 10;
     var topoLivre = document.getElementById('topo').getBoundingClientRect().bottom + m;
-    var embaixo = r.top - h - 10 < topoLivre;
-    var top = embaixo ? r.bottom + 10 : r.top - h - 10;
+    var embaixo = abaixo || r.top - h - 10 < topoLivre;
+    if (abaixo && r.bottom + folga + h > window.innerHeight - m && r.top - h - 10 >= topoLivre) { embaixo = false; folga = 10; }
+    var top = embaixo ? r.bottom + folga : r.top - h - 10;
     var left = Math.max(m, Math.min(window.innerWidth - w - m, x - w / 2));
     $painel.classList.toggle('embaixo', embaixo);
     $painel.style.top = (top + window.scrollY) + 'px';
@@ -951,8 +1018,137 @@
       var k = chaveVs(sel.livro.id, sel.capitulo, x.v);
       if (cor) marcas.cores[k] = cor; else delete marcas.cores[k];
     });
+    if (!cor) trechosDosVersos(sel.versiculos.map(function (x) { return chaveVs(sel.livro.id, sel.capitulo, x.v); }))
+      .forEach(function (id) { delete marcas.trechos[id]; });
     gravarMarcas();
     fecharPainel();
+  }
+  function trechosDosVersos(chaves) {
+    return Object.keys(marcas.trechos || {}).filter(function (id) {
+      return (marcas.trechos[id].partes || []).some(function (p) { return chaves.indexOf(p.k) >= 0; });
+    });
+  }
+
+  // ================= seleção de parte do versículo =================
+  var selecaoTrecho = null; // { partes: [{k, v, ini, fim, txt}], id? (destaque já existente) }
+  var ehToque = window.matchMedia('(pointer: coarse)').matches;
+  function temSelecaoTexto() { var s = window.getSelection && window.getSelection(); return !!(s && !s.isCollapsed && String(s).trim()); }
+  // posição (em caracteres do texto do versículo) de um ponto da seleção
+  function posNoVerso(span, no, off) {
+    var pt = document.createRange(); pt.setStart(no, off);
+    var acc = 0, w = document.createTreeWalker(span, NodeFilter.SHOW_TEXT, null), t;
+    while ((t = w.nextNode())) {
+      if (t.parentNode.closest('.vn, .nota-ico')) continue;
+      if (t === no) return acc + off;
+      if (pt.comparePoint(t, t.length) <= 0) acc += t.length; else break;
+    }
+    return Math.min(acc, span._t.length);
+  }
+  function lerSelecaoTexto() {
+    var s = window.getSelection && window.getSelection();
+    if (!s || s.isCollapsed || !s.rangeCount || !capAtual) return null;
+    var r = s.getRangeAt(0);
+    var texto = $app.querySelector('.leitura .texto');
+    if (!texto || !texto.contains(r.commonAncestorContainer)) return null;
+    var partes = [], pre = capAtual.livro.id + '.' + capAtual.cap.numero + '.';
+    texto.querySelectorAll('.vs').forEach(function (span) {
+      if (span._t == null || !r.intersectsNode(span)) return;
+      var t = span._t;
+      var ini = span.contains(r.startContainer) ? posNoVerso(span, r.startContainer, r.startOffset) : 0;
+      var fim = span.contains(r.endContainer) ? posNoVerso(span, r.endContainer, r.endOffset) : t.length;
+      while (ini < fim && /\s/.test(t.charAt(ini))) ini++;
+      while (fim > ini && /\s/.test(t.charAt(fim - 1))) fim--;
+      if (fim > ini) partes.push({ k: pre + span.dataset.v, v: +span.dataset.v, ini: ini, fim: fim, txt: t.slice(ini, fim) });
+    });
+    if (!partes.length) return null;
+    var rects = r.getClientRects();
+    return { partes: partes, rect: rects.length ? rects[rects.length - 1] : r.getBoundingClientRect() };
+  }
+  var tSelecao = null, mouseBaixo = false;
+  document.addEventListener('mousedown', function (e) { if (!$painel.contains(e.target)) mouseBaixo = true; });
+  document.addEventListener('mouseup', function () { if (mouseBaixo) { mouseBaixo = false; clearTimeout(tSelecao); tSelecao = setTimeout(verSelecao, 30); } });
+  document.addEventListener('selectionchange', function () {
+    if (mouseBaixo) return;
+    clearTimeout(tSelecao);
+    tSelecao = setTimeout(verSelecao, ehToque ? 450 : 150);
+  });
+  function verSelecao() {
+    if (!rotaAtual || rotaAtual.tipo !== 'leitura') return;
+    var info = lerSelecaoTexto();
+    if (!info) { if (selecaoTrecho && !selecaoTrecho.id) fecharPainel(); return; }
+    if (selecao) limparSelecao();
+    selecaoTrecho = { partes: info.partes };
+    abrirPainelTrecho(info.rect, null);
+  }
+  function abrirTrechoExistente(id, alvo, ev) {
+    if (selecao) limparSelecao();
+    var d = marcas.trechos[id];
+    selecaoTrecho = { id: id, partes: d.partes.map(function (p) { return Object.assign({ v: +p.k.split('.')[2] }, p); }) };
+    var linhas = Array.prototype.slice.call(alvo.getClientRects()), r = linhas[0];
+    linhas.forEach(function (q) { if (ev.clientY >= q.top - 2 && ev.clientY <= q.bottom + 2) r = q; });
+    abrirPainelTrecho(r, ev.clientX);
+  }
+  function vsDoTrecho(info) {
+    return info.partes.map(function (p) { return p.v; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+  }
+  function abrirPainelTrecho(r, x) {
+    var info = selecaoTrecho;
+    var corAtual = info.id && marcas.trechos[info.id] ? marcas.trechos[info.id].cor : null;
+    function botao(attrs, acao) {
+      attrs.type = 'button';
+      attrs.onmousedown = function (e) { e.preventDefault(); }; // não desfaz a seleção no computador
+      attrs.onclick = function (e) { e.stopPropagation(); acao(); };
+      return el('button', attrs);
+    }
+    $painel.replaceChildren();
+    var linhaCores = el('div', { class: 'painel-cores' });
+    CORES.forEach(function (c) {
+      linhaCores.appendChild(botao({ class: 'cor', 'data-cor': c.id, 'aria-label': 'Destacar trecho em ' + c.nome.toLowerCase(),
+        'aria-pressed': String(corAtual === c.id) }, function () { destacarTrecho(corAtual === c.id ? null : c.id); }));
+    });
+    if (corAtual) linhaCores.appendChild(botao({ class: 'cor tirar', 'aria-label': 'Tirar destaque', html: svg('<path d="M6 6l12 12M18 6L6 18"/>') },
+      function () { destacarTrecho(null); }));
+    $painel.appendChild(linhaCores);
+    var linhaAcoes = el('div', { class: 'painel-acoes' });
+    [['copiar', 'Copiar', ACOES_VERSICULO[0].icone, copiarTrecho], ['nota', 'Nota', ACOES_VERSICULO[2].icone, notaTrecho]].forEach(function (a) {
+      var b = botao({ class: 'acao', 'data-acao': a[0], title: a[1], html: svg(a[2]) }, a[3]);
+      b.appendChild(el('span', null, [a[1]]));
+      linhaAcoes.appendChild(b);
+    });
+    $painel.appendChild(linhaAcoes);
+    $painel.hidden = false;
+    posicionarEm(r, x != null ? x : r.left + r.width / 2, ehToque && !info.id);
+  }
+  function soltarSelecao() { var s = window.getSelection && window.getSelection(); if (s) s.removeAllRanges(); }
+  function destacarTrecho(cor) {
+    var info = selecaoTrecho;
+    if (info.id) {
+      if (cor) marcas.trechos[info.id].cor = cor; else delete marcas.trechos[info.id];
+    } else if (cor) {
+      var ts = Date.now();
+      marcas.trechos = marcas.trechos || {};
+      marcas.trechos['t' + ts] = { cor: cor, ts: ts, partes: info.partes.map(function (p) { return { k: p.k, ini: p.ini, fim: p.fim, txt: p.txt }; }) };
+    }
+    soltarSelecao();
+    gravarMarcas();
+    fecharPainel();
+  }
+  function copiarTrecho() {
+    var info = selecaoTrecho;
+    var ref = nomeSat(capAtual.livro) + ' ' + capAtual.cap.numero + ':' + intervalos(vsDoTrecho(info));
+    var corpo = info.partes.map(function (p) { return p.txt; }).join(' ');
+    copiarTexto(config.copiarRef ? corpo + '\n— ' + ref : corpo).then(function () {
+      avisar('Copiado: ' + ref); soltarSelecao(); fecharPainel();
+    }, function () { avisar('Não foi possível copiar'); });
+  }
+  function notaTrecho() {
+    var info = selecaoTrecho;
+    var partes = info.partes.map(function (p) { return { k: p.k, ini: p.ini, fim: p.fim, txt: p.txt }; });
+    var k = partes[0].k + '.t' + Date.now();
+    var vs = vsDoTrecho(info);
+    soltarSelecao();
+    fecharPainel();
+    abrirNotas(k, { vs: vs, partes: partes, titulo: partes.map(function (p) { return p.txt; }).join(' ') });
   }
   function limparSelecao() {
     $app.querySelectorAll('.vs.sel').forEach(function (s) { s.classList.remove('sel'); });
@@ -961,10 +1157,12 @@
   function fecharPainel() {
     $painel.hidden = true;
     limparSelecao();
+    selecaoTrecho = null;
   }
   // tocar fora do texto fecha o balão
   document.addEventListener('click', function (e) {
-    if (!selecao || $painel.contains(e.target) || e.target.closest('.vs')) return;
+    if ((!selecao && !selecaoTrecho) || $painel.contains(e.target) || e.target.closest('.vs')) return;
+    if (selecaoTrecho && !selecaoTrecho.id && temSelecaoTexto()) return;
     fecharPainel();
   });
   window.addEventListener('resize', function () { if (selecao) fecharPainel(); });
@@ -1112,6 +1310,12 @@
       var l = livroPorId(p[0]);
       if (l) itens.push({ k: k, l: l, c: +p[1], v: +p[2], val: fonte[k], ordem: livros.indexOf(l) });
     });
+    if (aba === 'destaques') Object.keys(marcas.trechos || {}).forEach(function (id) {
+      var d = marcas.trechos[id], p0 = d.partes && d.partes[0];
+      var p = p0 ? p0.k.split('.') : [], l = p0 && livroPorId(p[0]);
+      if (l) itens.push({ k: p0.k, l: l, c: +p[1], v: +p[2], val: d.cor, ordem: livros.indexOf(l), trecho: d,
+        remover: function () { delete marcas.trechos[id]; } });
+    });
     if (aba === 'favoritos') itens.sort(function (a, b) { return b.val - a.val; });
     else if (aba === 'notas') itens.sort(function (a, b) { return b.val.ts - a.val.ts; });
     else itens.sort(function (a, b) { return a.ordem - b.ordem || a.c - b.c || a.v - b.v; });
@@ -1145,13 +1349,14 @@
       itens.forEach(function (it) {
         var li = el('li', { 'data-cor': aba === 'destaques' ? it.val : null }, [
           el('a', { href: '#/' + it.l.id + '/' + it.c + '/' + it.v }, [
-            el('strong', null, [nomeSat(it.l) + ' ' + it.c + ':' + (textos[it.k] ? numVs(textos[it.k]) : it.v)]),
+            el('strong', null, [nomeSat(it.l) + ' ' + it.c + ':' + (textos[chaveBase(it.k)] ? numVs(textos[chaveBase(it.k)]) : it.v)]),
             el('span', { class: 'trecho' }, [aba === 'notas'
-              ? [it.val.titulo || (textos[it.k] ? textos[it.k].t : ''), it.val.texto].filter(Boolean).join(' — ')
+              ? [it.val.titulo || (textos[chaveBase(it.k)] ? textos[chaveBase(it.k)].t : ''), it.val.texto].filter(Boolean).join(' — ')
+              : it.trecho ? '“' + it.trecho.partes.map(function (q) { return q.txt; }).join(' ') + '”'
               : (textos[it.k] ? textos[it.k].t : '')])
           ]),
           aba === 'notas' ? null : el('button', { type: 'button', class: 'remover', 'aria-label': 'Remover', html: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
-            onclick: function () { delete fonte[it.k]; gravarMarcas(); li.remove(); } })
+            onclick: function () { if (it.remover) it.remover(); else delete fonte[it.k]; gravarMarcas(); li.remove(); } })
         ]);
         lista.appendChild(li);
       });
